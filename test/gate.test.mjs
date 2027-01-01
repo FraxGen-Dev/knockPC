@@ -234,7 +234,7 @@ test('a minute before signing out the page is told, and a touch takes it back', 
   ws.on('message', (m) => { if (m[0] === 4) told.push(m[1]); });
   await wait(5300);
   assert.ok(told[0] > 50 && told[0] <= 60, String(told));
-  const keep = setInterval(() => post(gate, '/active', {}, { cookie }), 500);
+  const keep = setInterval(() => post(gate, '/active', {}, { cookie }).catch(() => {}), 500);
   await wait(5000);
   clearInterval(keep);
   assert.deepEqual(told.slice(1), [0]);
