@@ -128,7 +128,7 @@ Open **Manage users**. There you can add a person, choose **View only** or **Vie
 
 ## Questions
 
-**I forgot my password.** On the PC, open KnockPC and choose *Erase everything and start over* at the bottom.
+**I forgot my password.** On the PC, quit KnockPC, delete `config.json` in the `data` folder inside the KnockPC folder, and open it again. All accounts are removed and setup starts over.
 
 **The phone cannot connect.** Check that the PC is on, connected to the internet, and that remote access is on. Scan the newest QR code, because the address changes.
 

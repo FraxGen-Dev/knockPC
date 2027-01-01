@@ -17,8 +17,8 @@ export function openAccount(root, { kind, user = '', ask, step = () => {}, done,
   root.innerHTML = HTML; // fixed text from this file only
   dress(root);
   const $ = (id) => root.querySelector(`#${id}`), [one, two] = root.querySelectorAll('form'), error = root.querySelector('.error');
-  const go = (n) => { error.textContent = ''; one.hidden = n !== 1; two.hidden = n !== 2; step(n); (n === 2 ? $('code') : $(kind === 'renew' ? 'password' : 'user')).focus(); };
-  const send = async (action, body) => { const r = await ask(action, body).catch(() => ({ error: 'server' })); error.textContent = r.error ? told(r.error) : ''; return r; };
+  const go = (n) => { error.textContent = ''; (n === 2 ? $('code') : one.querySelector('.main')).after(error); one.hidden = n !== 1; two.hidden = n !== 2; step(n); (n === 2 ? $('code') : $(kind === 'renew' ? 'password' : 'user')).focus(); };
+  const send = async (action, body) => { const r = await ask(action, body).catch(() => ({ error: 'server' })); error.textContent = r.error ? told(r.error) : ''; if (r.error) error.scrollIntoView({ block: 'nearest' }); return r; };
   one.querySelector('h1').textContent = t(`ac.${kind}`);
   one.querySelector('.about').textContent = ['root', 'renew'].includes(kind) ? '' : t(`ac.${kind}.about`);
   $('user').value = user;
@@ -56,7 +56,7 @@ export function openAccount(root, { kind, user = '', ask, step = () => {}, done,
     busy = true;
     const r = await send('confirm', { code: $('code').value.trim() });
     busy = false;
-    if (r.error) { $('code').value = ''; return $('code').focus(); }
+    if (r.error) { $('code').value = ''; $('code').focus(); return error.scrollIntoView({ block: 'nearest' }); }
     root.replaceChildren(); // nothing typed stays on the page
     done();
   };

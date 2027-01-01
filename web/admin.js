@@ -62,7 +62,7 @@ function devices() {
   $('lock').textContent = t('locked', { n: state.lockedMinutes });
   if (!changed('devices', [list, Math.floor(Date.now() / 60_000)])) return;
   $('kickall').replaceChildren(...(list.length > 2 ? [careful(t('kick.all'), t('kick.sure'), () => act('kick'))] : []));
-  $('sessions').replaceChildren(...list.map((s) => { const li = row(`${s.user} · ${s.device}`, [s.self && t('de.this'), s.left ? t('de.left', { t: since(s.left) }) : t(s.watching ? 'de.watching' : 'de.idle'), t('de.since', { t: since(s.born) }), s.from].filter(Boolean).join(' · '), ...(s.self ? [] : [careful(t('kick'), t('kick.sure'), () => act('kick', { id: s.id }))])); li.classList.toggle('gone', !!s.left); return li; }));
+  $('sessions').replaceChildren(...list.map((s) => { const li = row(`${s.user} · ${s.device}`, [s.self && t('de.this'), s.left ? t('de.left', { t: since(s.left) }) : t(s.watching ? 'de.watching' : 'de.idle'), t('de.since', { t: since(s.born) }), place(s.from)].filter(Boolean).join(' · '), ...(s.self ? [] : [careful(t('kick'), t('kick.sure'), () => act('kick', { id: s.id }))])); li.classList.toggle('gone', !!s.left); return li; }));
 }
 function people() {
   if (!changed('users', state.users)) return;
@@ -75,15 +75,31 @@ function people() {
 }
 let filter = 'all';
 const BAD = /bad|lost|crash|folder\.open/, IN = /^(login\.ok|logout|view|solo\.(start|end)|kick)/;
+const place = (from) => (/^(127\.|::1$|::ffff:127\.)/.test(from ?? '') ? t('hi.here') : from);
+/** Start and end of looking at the screen as one line; looks less than a minute apart, as after a reload, count as one. Newest first, as it came. */
+function looks(rows) {
+  const out = [], open = new Map();
+  for (const x of rows.toReversed()) {
+    const who = `${x.user} ${x.from}`, one = open.get(who);
+    if (x.e === 'view.start') {
+      if (one?.end && x.t - one.end < 60_000) { one.e = 'view.start'; delete one.end; } else { const look = { ...x }; open.set(who, look); out.push(look); }
+    } else if (x.e === 'view.end' && one && !one.end) Object.assign(one, { e: 'view.done', end: x.t });
+    else out.push(x);
+  }
+  return out.toReversed();
+}
 async function history() {
   const { events = [] } = await ask('history').catch(() => ({}));
   const rows = events.filter((x) => filter === 'all' || (filter === 'bad' ? BAD : IN).test(x.e)).slice(0, 200);
   if (!changed('log', rows)) return;
-  const when = new Intl.DateTimeFormat(lang(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  $('log').replaceChildren(...(rows.length ? rows.map((x) => {
-    const li = make('li', '', BAD.test(x.e) ? 'bad' : '');
-    li.append(make('time', when.format(x.t)), make('span', x.e === 'old' ? x.text : [t(`ev.${x.e}`, x), x.user, x.device, x.from, x.text].filter(Boolean).join(' · ')));
-    return li;
+  const day = new Intl.DateTimeFormat(lang(), { month: 'long', day: 'numeric', weekday: 'short' }), when = new Intl.DateTimeFormat(lang(), { hour: '2-digit', minute: '2-digit' });
+  const long = (ms) => { const s = Math.max(1, Math.round(ms / 1000)), [n, unit] = s < 60 ? [s, 'second'] : s < 3600 ? [Math.round(s / 60), 'minute'] : [Math.round(s / 360) / 10, 'hour']; return new Intl.NumberFormat(lang(), { style: 'unit', unit, unitDisplay: 'short' }).format(n); };
+  let last = '';
+  $('log').replaceChildren(...(rows.length ? looks(rows).flatMap((x) => {
+    const li = make('li', '', BAD.test(x.e) ? 'bad' : ''), title = day.format(x.t), head = title === last ? [] : [make('li', title, 'day')];
+    last = title;
+    li.append(make('time', when.format(x.t)), make('span', x.e === 'old' ? x.text : [t(`ev.${x.e}`, x), x.end && long(x.end - x.t), x.user, x.device, place(x.from), x.text].filter(Boolean).join(' · ')));
+    return [...head, li];
   }) : [make('li', t('hi.none'))]));
 }
 function account(kind, user) {

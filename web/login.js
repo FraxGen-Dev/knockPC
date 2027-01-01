@@ -27,5 +27,6 @@ $('form').addEventListener('submit', async (e) => {
   $('code').focus();
 });
 $('go').disabled = false;
+$('lost').hidden = location.protocol !== 'http:'; // only the PC itself can do this
 $('peek').addEventListener('click', () => { const on = $('password').type === 'password'; $('password').type = on ? 'text' : 'password'; $('peek').dataset.t = on ? 'hide' : 'show'; $('peek').textContent = t($('peek').dataset.t); $('peek').setAttribute('aria-pressed', on); });
 try { if (sessionStorage.getItem('why')) $('error').textContent = t('signedOut'); sessionStorage.removeItem('why'); sessionStorage.removeItem('inside'); } catch { /* private mode */ }

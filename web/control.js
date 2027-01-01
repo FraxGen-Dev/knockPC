@@ -108,7 +108,7 @@ $('quit').addEventListener('click', async () => {
   await ask('quit');
   setTimeout(refresh, 800);
 });
-$('word').addEventListener('input', () => { $('doreset').disabled = $('word').value.trim() !== 'RESET'; });
-$('reset').addEventListener('submit', async (e) => { e.preventDefault(); const word = $('word').value.trim(); $('word').value = ''; $('doreset').disabled = true; await act('reset', { word }); });
+
+
 refresh();
 setInterval(() => { if (step !== 1 && step !== 2) refresh(); }, 2000); // typing is never disturbed
