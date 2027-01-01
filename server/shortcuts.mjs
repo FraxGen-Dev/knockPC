@@ -2,7 +2,14 @@
 // Ready-made ones carry an id; the page names them in the person's language ("sc." in web/words).
 
 const CTRL = 0x1d, ALT = 0x38, SHIFT = 0x2a, WIN = 0xe05b, ESC = 1;
+// Everyday ones first; after them those for terminals, editors and AI chats.
 export const DEFAULTS = [
+  { id: 'copy', seq: [[CTRL, 0x2e]] },
+  { id: 'paste', seq: [[CTRL, 0x2f]] },
+  { id: 'undo', seq: [[CTRL, 0x2c]] },
+  { id: 'save', seq: [[CTRL, 0x1f]] },
+  { id: 'window', seq: [[ALT, 0x0f]] },
+  { id: 'desktop', seq: [[WIN, 0x20]] },
   { id: 'stop', seq: [[ESC]] },
   { id: 'kill', seq: [[CTRL, 0x2e]] },
   { id: 'mode', seq: [[SHIFT, 0x0f]] },
@@ -18,12 +25,6 @@ export const DEFAULTS = [
   { id: 'terminal', seq: [[CTRL, 0x29]] },
   { id: 'command', seq: [[CTRL, SHIFT, 0x19]] },
   { id: 'file', seq: [[CTRL, 0x19]] },
-  { id: 'save', seq: [[CTRL, 0x1f]] },
-  { id: 'copy', seq: [[CTRL, 0x2e]] },
-  { id: 'paste', seq: [[CTRL, 0x2f]] },
-  { id: 'undo', seq: [[CTRL, 0x2c]] },
-  { id: 'window', seq: [[ALT, 0x0f]] },
-  { id: 'desktop', seq: [[WIN, 0x20]] },
 ];
 
 const isCode = (c) => Number.isInteger(c) && ((c > 0 && c < 0x80) || (c > 0xe000 && c < 0xe080));
