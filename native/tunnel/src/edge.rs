@@ -152,7 +152,7 @@ pub async fn serve(ctx: &Arc<Ctx>, address: SocketAddr, attempts: u8, commands: 
             changed = commands.changed(), if !stopping => {
                 let now = *commands.borrow_and_update();
                 if now.stop || changed.is_err() {
-                    if !up {
+                    if !up || now.silent {
                         break End::Stopped;
                     }
                     stopping = true;

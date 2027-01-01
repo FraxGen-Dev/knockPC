@@ -151,6 +151,8 @@ export default {
   'ev.lost': 'インターネット接続が切れた',
   'ev.back': 'インターネット接続が回復',
   'ev.crash': 'KnockPCがエラーで停止',
+  'ev.update': '新しいバージョンに更新',
+  'ev.update.bad': '新しいバージョンが起動せず、元のまま続行',
   'myPc': 'マイPC',
   'v.connecting': '接続中',
   'v.viewOnly': '閲覧のみです',

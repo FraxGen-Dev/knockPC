@@ -151,6 +151,8 @@ export default {
   'ev.lost': 'Internet connection lost',
   'ev.back': 'Internet connection back',
   'ev.crash': 'KnockPC stopped because of an error',
+  'ev.update': 'Updated to a new version',
+  'ev.update.bad': 'The new version did not start, so the old one goes on',
   'myPc': 'My PC',
   'v.connecting': 'Connecting',
   'v.viewOnly': 'View only',

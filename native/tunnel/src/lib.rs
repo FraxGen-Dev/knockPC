@@ -14,6 +14,8 @@ mod rpc;
 mod tls;
 mod util;
 
+pub use api::Grant;
+
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -43,6 +45,8 @@ pub enum Event {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Command {
     pub stop: bool,
+    /// Stops without telling the edge that the tunnel is over: another process goes on with it.
+    pub silent: bool,
     /// Raised to make the current connection break, for tests.
     pub drops: u32,
 }
@@ -51,11 +55,22 @@ pub(crate) struct Command {
 pub struct Tunnel {
     commands: watch::Sender<Command>,
     thread: Option<std::thread::JoinHandle<()>>,
+    grant: Arc<Mutex<Option<Grant>>>,
 }
 
 impl Tunnel {
     /// Unregisters from the edge and closes; returns once that is done.
     pub fn stop(self) {}
+
+    /// What another process needs to go on with the same address. None before there is one.
+    pub fn grant(&self) -> Option<Grant> {
+        self.grant.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Lets go of the address so that whoever has the grant can take it up.
+    pub fn leave(self) {
+        self.commands.send_modify(|c| c.silent = true);
+    }
 
     /// Cuts the connection to the edge as a network failure would. For tests.
     #[doc(hidden)]
@@ -78,6 +93,17 @@ impl Drop for Tunnel {
 
 /// Opens a quick tunnel leading to `target`, a plain HTTP/1.1 server on this PC.
 pub fn open(target: SocketAddr, events: impl Fn(Event) + Send + 'static) -> Tunnel {
+    start(target, None, events)
+}
+
+/// Goes on with an address that is already there. It counts as lost: Back comes once requests arrive again, never Url.
+pub fn resume(target: SocketAddr, grant: Grant, events: impl Fn(Event) + Send + 'static) -> Tunnel {
+    start(target, Some(grant), events)
+}
+
+fn start(target: SocketAddr, had: Option<Grant>, events: impl Fn(Event) + Send + 'static) -> Tunnel {
+    let grant = Arc::new(Mutex::new(had.clone()));
+    let kept = grant.clone();
     let (commands, receiver) = watch::channel(Command::default());
     // Shared so that a thread that cannot be started can still be reported.
     let events = Arc::new(Mutex::new(events));
@@ -85,7 +111,7 @@ pub fn open(target: SocketAddr, events: impl Fn(Event) + Send + 'static) -> Tunn
     let emit = move |e: Event| (report.lock().unwrap_or_else(|p| p.into_inner()))(e);
     let work = move || {
         let ended = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(rt) => rt.block_on(run(target, &emit, receiver)),
+            Ok(rt) => rt.block_on(run(target, had, &kept, &emit, receiver)),
             Err(e) => Some(("stopped", e.to_string())),
         };
         if let Some((code, text)) = ended {
@@ -93,10 +119,10 @@ pub fn open(target: SocketAddr, events: impl Fn(Event) + Send + 'static) -> Tunn
         }
     };
     match std::thread::Builder::new().name("tunnel".into()).stack_size(256 * 1024).spawn(work) {
-        Ok(thread) => Tunnel { commands, thread: Some(thread) },
+        Ok(thread) => Tunnel { commands, thread: Some(thread), grant },
         Err(e) => {
             (events.lock().unwrap_or_else(|p| p.into_inner()))(Event::Ended { code: "stopped", text: e.to_string() });
-            Tunnel { commands, thread: None }
+            Tunnel { commands, thread: None, grant }
         }
     }
 }
@@ -119,11 +145,15 @@ pub(crate) async fn patient<T, F: std::future::Future<Output = T>>(limit: Durati
 }
 
 /// Returns why it ended, or None when it was asked to stop.
-async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Receiver<Command>) -> Option<(&'static str, String)> {
+async fn run(target: SocketAddr, had: Option<Grant>, kept: &Mutex<Option<Grant>>, events: &dyn Fn(Event), mut commands: watch::Receiver<Command>) -> Option<(&'static str, String)> {
     let opened = Instant::now();
     let mut stop = commands.clone();
+    let resumed = had.is_some();
     let start = async {
-        let grant = patient(ASK_LIMIT, api::request).await?;
+        let grant = match had {
+            Some(grant) => grant,
+            None => patient(ASK_LIMIT, api::request).await?,
+        };
         edge::Ctx::new(grant, target, tls::edge()?)
     };
     let ctx = tokio::select! {
@@ -134,7 +164,7 @@ async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Re
             Ok(Ok(ctx)) => Arc::new(ctx),
         },
     };
-    let (mut named, mut up, mut refusals, mut retries, mut turn) = (false, false, 0, 0u32, 0usize);
+    let (mut named, mut up, mut refusals, mut retries, mut turn) = (resumed, false, 0, 0u32, 0usize);
     let mut why = String::new();
     loop {
         if !named && Instant::now() >= opened + OPEN_LIMIT {
@@ -151,6 +181,7 @@ async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Re
             let mut registered = || {
                 was_up = true;
                 if !named {
+                    *kept.lock().unwrap_or_else(|p| p.into_inner()) = Some(ctx.grant.clone());
                     events(Event::Url(format!("https://{}", ctx.grant.hostname)));
                     named = true;
                 } else if !up {

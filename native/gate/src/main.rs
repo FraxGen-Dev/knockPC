@@ -1,8 +1,8 @@
 //! KnockPC: use your own PC from a phone or another browser, behind your own sign-in. One small program.
 #![cfg_attr(not(feature = "testing"), windows_subsystem = "windows")]
-mod admin; mod auth; mod control; mod gate; mod http; mod os; mod rdp; mod store; mod tunnel;
+mod admin; mod auth; mod control; mod gate; mod handover; mod http; mod os; mod rdp; mod store; mod tunnel;
 use serde_json::{json, Map, Value};
-use std::{collections::HashMap, fs, io::{Read, Write}, net::{TcpListener, TcpStream}, path::{Path, PathBuf}, sync::{atomic::AtomicUsize, Arc, Condvar, Mutex, MutexGuard}, thread::JoinHandle, time::{Duration, SystemTime}};
+use std::{collections::HashMap, fs, io::{Read, Write}, net::{TcpListener, TcpStream}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize}, Arc, Condvar, Mutex, MutexGuard}, thread::JoinHandle, time::{Duration, SystemTime}};
 
 const HOUR: i64 = 3600_000;
 const CHOICES: [u64; 6] = [0, 1, 3, 6, 12, 24]; // hours to stay open; 0 = until closed by hand
@@ -26,7 +26,8 @@ impl State {
     fn origin(&self, host: &str) -> Option<String> { if host == self.at { Some(format!("http://{host}")) } else { self.public.clone().filter(|u| u.strip_prefix("https://") == Some(host)) } }
 }
 pub struct App {
-    dir: PathBuf, s: Mutex<State>, events: store::Events, nobody: Value,
+    dir: PathBuf, url: String, lock: Mutex<Option<fs::File>>, leaving: AtomicBool, // its owner page; what makes it the only one; a newer one is taking over
+    s: Mutex<State>, events: store::Events, nobody: Value,
     slow: Mutex<()>, // password stretching takes 64 MB for a moment: one at a time
     waiting: AtomicUsize, open: AtomicUsize, helpers: (Mutex<usize>, Condvar),
 }
@@ -63,12 +64,16 @@ impl App {
         drop(s);
         if let Some(t) = open { t.stop(); self.log("close", json!({})); }
     }
+    fn say_where(&self) -> Result<(), Fail> { store::write(&self.dir.join("running.json"), &json!({ "url": self.url, "pid": std::process::id() }).to_string()) }
     fn quit(&self) -> ! {
         self.close_tunnel();
+        let _ = fs::remove_file(self.dir.join("running.json"));
+        self.end()
+    }
+    fn end(&self) -> ! {
         // Waits for the helpers to let go of held keys.
         let n = self.helpers.0.lock().unwrap();
         let _ = self.helpers.1.wait_timeout_while(n, Duration::from_millis(1500), |n| *n > 0);
-        let _ = fs::remove_file(self.dir.join("running.json"));
         std::process::exit(0)
     }
     fn clock(&self) {
@@ -119,11 +124,16 @@ fn start() -> Result<(), String> {
     fs::create_dir_all(&dir).map_err(say("data folder"))?;
     // Holding this lock is what makes an instance the only one, even while it is still starting. The system lets go of it with the process.
     let lock = fs::File::create(dir.join("lock")).map_err(say("lock"))?;
-    if lock.try_lock().is_err() {
+    let (mut mine, mut had) = (lock.try_lock().is_ok(), None);
+    if !mine {
+        had = handover::ask(&dir); // an older one makes room
+        if had.is_some() { for _ in 0..60 { mine = lock.try_lock().is_ok(); if mine { break; } std::thread::sleep(Duration::from_millis(50)); } }
+    }
+    if !mine {
         for _ in 0..40 { if let Some(u) = running(&dir) { show(&u); break; } std::thread::sleep(Duration::from_millis(250)); }
         return Ok(());
     }
-    if let Some(u) = running(&dir) { show(&u); return Ok(()); } // version 2, still running on the same data
+    if had.is_none() { if let Some(u) = running(&dir) { show(&u); return Ok(()); } } // version 2, still running on the same data
     let _ = fs::remove_file(dir.join("running.json"));
     let _ = fs::remove_file(dir.join("start-error.txt"));
 
@@ -140,19 +150,20 @@ fn start() -> Result<(), String> {
     let (at, key) = (front.local_addr().map_err(say("port"))?.to_string(), auth::base64(&auth::random::<24>(), true));
     let mut idle = 15 * 60_000;
     if cfg!(feature = "testing") { if let Some(i) = std::env::var("KNOCKPC_TEST_IDLE").ok().and_then(|v| v.parse().ok()) { idle = i; } }
+    let url = format!("http://{}/#{key}", own.local_addr().map_err(say("port"))?);
     let app = Arc::new(App {
+        url, lock: Mutex::new(Some(lock)), leaving: AtomicBool::new(false),
         s: Mutex::new(State { users: store::Users::open(dir.join("config.json"))?, prefs: store::Prefs::open(dir.join("prefs.json"), old), sessions: auth::Sessions::new(idle), known: Default::default(), limiter: Default::default(), steps: HashMap::new(), solo: None, at, public: None, tunnel: None, problem: Value::Null, unreachable: false, hours, closes_at: None, close_soon: None }),
         // Checked for unknown names, so the time taken tells nothing. No password leads to random bytes.
         nobody: json!({ "password": { "salt": auth::hex(&auth::random::<16>()), "hash": auth::hex(&auth::random::<32>()) }, "totp": auth::new_secret() }),
         events, slow: Mutex::new(()), waiting: AtomicUsize::new(0), open: AtomicUsize::new(0), helpers: (Mutex::new(0), Condvar::new()), dir,
     });
-    let url = format!("http://{}/#{key}", own.local_addr().map_err(say("port"))?);
-    store::write(&app.dir.join("running.json"), &json!({ "url": url, "pid": std::process::id() }).to_string()).map_err(|_| "running.json cannot be written")?;
+    app.say_where().map_err(|_| "running.json cannot be written")?;
     let (a, b) = (app.clone(), app.clone());
     small(move || gate::serve(a, front)).ok_or("no thread")?;
     small(move || control::serve(b, own, key)).ok_or("no thread")?;
-    show(&url);
+    if let Some(v) = had { handover::take_up(&app, &v); }
+    show(&app.url);
     app.clock();
-    drop(lock);
     Ok(())
 }

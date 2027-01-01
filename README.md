@@ -56,7 +56,7 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | Drag | Hold the left side of the mouse and slide on the picture |
 | Scroll | Slide up or down on the wheel in the middle |
 | See it bigger | Spread two fingers |
-| Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest |
+| Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest. Under **More (···)** you can switch to your phone's own keyboard |
 | Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
 | Change language, keyboard or mouse speed | Press **More (···)** |
 | Stop looking at the PC | Press **More (···)**, then **Leave** |
@@ -83,6 +83,8 @@ Open **Users and history**. There you can add a person, choose **View only** or 
 **I forgot my password.** On the PC, open KnockPC and choose *Erase everything and start over* at the bottom.
 
 **The phone cannot connect.** Check that the PC is on, connected to the internet, and that remote access is on. Scan the newest QR code, because the address changes.
+
+**How do I update?** (Windows, from 3.0.2 on) Leave KnockPC running and put the new file in the same folder; if the name is taken, choose *Keep both files*. Double-click the new one: the address and everyone's sign-in carry on. Then delete the old file.
 
 **The PC is locked.** On Windows, press **Open with the Windows password**.
 

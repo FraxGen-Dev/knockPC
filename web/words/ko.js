@@ -151,6 +151,8 @@ export default {
   'ev.lost': '인터넷 연결이 끊김',
   'ev.back': '인터넷이 다시 연결됨',
   'ev.crash': 'KnockPC가 오류로 꺼짐',
+  'ev.update': '새 버전으로 바뀜',
+  'ev.update.bad': '새 버전이 켜지지 않아 쓰던 것으로 계속함',
   'myPc': '내 컴퓨터',
   'v.connecting': '연결하는 중',
   'v.viewOnly': '보기만 할 수 있습니다',

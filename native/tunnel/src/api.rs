@@ -11,6 +11,8 @@ use tokio_rustls::client::TlsStream;
 const HOST: &str = "api.trycloudflare.com";
 const MOST: u64 = 64 * 1024;
 
+/// The right to one address. Whoever holds the secret can answer for it.
+#[derive(Clone)]
 pub struct Grant {
     pub id: [u8; 16],
     pub account: String,

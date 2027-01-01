@@ -136,6 +136,8 @@ impl Limiter {
         self.rounds += 1;
     }
     pub fn ok(&mut self) { (self.fails, self.rounds, self.until) = (0, 0, 0); }
+    pub fn pack(&self) -> Value { json!([self.fails, self.rounds, self.until, self.last]) }
+    pub fn unpack(v: &Value) -> Self { let n = |i: usize| v[i].as_i64().unwrap_or(0); Self { fails: n(0) as u32, rounds: n(1) as u32, until: n(2), last: n(3) } }
 }
 
 fn token() -> (String, String) { let t = base64(&random::<32>(), true); let k = hex(&Sha256::digest(&t)); (t, k) }
@@ -181,6 +183,15 @@ impl Sessions {
         self.sweep();
         self.all.iter().map(|(k, s)| json!({ "id": k[..16], "user": s.user, "device": s.device, "from": s.from, "born": s.born, "watching": !s.sockets.is_empty() })).collect()
     }
+    /// For the next version of this program. Only hashes of the tokens are here, so only hashes go.
+    pub fn pack(&self) -> Value { self.all.iter().map(|(k, s)| json!([k, s.user, s.device, s.from, s.born, s.seen, s.active])).collect() }
+    pub fn unpack(&mut self, v: &Value) {
+        let text = |x: &Value| x.as_str().map(String::from);
+        self.all = v.as_array().into_iter().flatten().filter_map(|x| {
+            let key = text(&x[0]).filter(|k| k.len() == 64 && k.bytes().all(|c| c.is_ascii_hexdigit()))?;
+            Some((key, Session { user: text(&x[1])?, device: text(&x[2])?, from: text(&x[3])?, born: x[4].as_i64()?, seen: x[5].as_i64()?, active: x[6].as_i64()?, sockets: vec![], pending: None }))
+        }).collect();
+    }
     pub fn watching(&self) -> usize { self.all.iter().flat_map(|(_, s)| &s.sockets).filter(|w| !w.gone()).count() }
 }
 
@@ -194,6 +205,12 @@ impl Known {
         self.order.push(k);
         if self.order.len() > 50 { self.all.remove(&self.order.remove(0)); }
         t
+    }
+    pub fn pack(&self) -> Value { self.order.iter().filter_map(|k| Some(json!([k, self.all.get(k)?.pack()]))).collect() }
+    pub fn unpack(v: &Value) -> Self {
+        let mut me = Self::default();
+        for x in v.as_array().into_iter().flatten().take(50) { if let Some(k) = x[0].as_str() { me.order.push(k.into()); me.all.insert(k.into(), Limiter::unpack(&x[1])); } }
+        me
     }
     pub fn limiter(&mut self, token: Option<&str>) -> Option<&mut Limiter> { self.all.get_mut(&hex(&Sha256::digest(token?))) }
 }

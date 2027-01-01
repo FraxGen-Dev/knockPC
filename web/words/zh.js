@@ -151,6 +151,8 @@ export default {
   'ev.lost': '网络连接断开',
   'ev.back': '网络连接恢复',
   'ev.crash': 'KnockPC 因错误停止',
+  'ev.update': '已更新到新版本',
+  'ev.update.bad': '新版本未能启动，继续使用原版本',
   'myPc': '我的电脑',
   'v.connecting': '正在连接',
   'v.viewOnly': '仅可查看',

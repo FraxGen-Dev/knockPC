@@ -1,13 +1,23 @@
 //! The way in from outside: a Cloudflare quick tunnel, a random https address that leads to the gate for as long as it runs.
 //! Made by this program itself. If that fails before there is an address and cloudflared happens to be installed, it is tried instead.
 use crate::{os, App};
-use knock_tunnel::Event;
+use knock_tunnel::{Event, Grant};
 use serde_json::json;
 use std::{io::{BufRead, BufReader}, net::SocketAddr, process::Child, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
 
 #[derive(Clone, Default)]
 pub struct Tunnel { own: Arc<Mutex<Option<knock_tunnel::Tunnel>>>, child: Arc<Mutex<Option<Child>>>, over: Arc<AtomicBool>, again: Arc<AtomicBool> } // again: made by itself after one that worked was lost
 impl Tunnel {
+    /// Lets go of the address without ending it, and gives what is needed to go on with it. None when it cannot be passed on.
+    pub fn leave(self) -> Option<Grant> {
+        self.over.store(true, SeqCst);
+        let own = self.own.lock().unwrap().take();
+        let grant = own.as_ref().and_then(|o| o.grant());
+        if let Some(o) = own { o.leave(); }
+        if let Some(mut c) = self.child.lock().unwrap().take() { let _ = c.kill(); let _ = c.wait(); }
+        grant
+    }
+    pub fn grant(&self) -> Option<Grant> { self.own.lock().unwrap().as_ref().and_then(|o| o.grant()) }
     pub fn stop(self) {
         self.over.store(true, SeqCst);
         // Taken out first: stopping waits for the tunnel's thread, which may be in the middle of telling us something.
@@ -27,15 +37,21 @@ fn address(line: &str) -> Option<String> {
 /// Returns at once; called with the state locked, so everything happens on another thread.
 pub fn open(app: Arc<App>, at: SocketAddr) -> Tunnel {
     let all = Tunnel::default();
-    begin(app, at, all.clone(), Duration::ZERO);
+    begin(app, at, all.clone(), Duration::ZERO, None);
     all
 }
-fn begin(app: Arc<App>, at: SocketAddr, me: Tunnel, pause: Duration) {
+/// Goes on with an address another KnockPC had. If Cloudflare no longer knows it, a new one is made, as after a long sleep.
+pub fn resume(app: Arc<App>, at: SocketAddr, grant: Grant) -> Tunnel {
+    let all = Tunnel::default();
+    begin(app, at, all.clone(), Duration::ZERO, Some(grant));
+    all
+}
+fn begin(app: Arc<App>, at: SocketAddr, me: Tunnel, pause: Duration, had: Option<Grant>) {
     crate::small(move || {
         std::thread::sleep(pause);
         if me.over.load(SeqCst) { return; } // turned off in the meantime
-        let (t, a, named) = (me.clone(), app.clone(), AtomicBool::new(false));
-        let made = knock_tunnel::open(at, move |event| {
+        let (t, a, named) = (me.clone(), app.clone(), AtomicBool::new(had.is_some()));
+        let tell = move |event| {
             if t.over.load(SeqCst) { return; }
             match event {
                 Event::Url(url) => { named.store(true, SeqCst); found(&a, &t.over, url); }
@@ -45,7 +61,8 @@ fn begin(app: Arc<App>, at: SocketAddr, me: Tunnel, pause: Duration) {
                 // On another thread: closing waits for this one.
                 Event::Ended { code, text } => { let (a, t) = (a.clone(), t.clone()); crate::small(move || end(&a, &t, code, text)); }
             }
-        });
+        };
+        let made = match had { Some(g) => knock_tunnel::resume(at, g, tell), None => knock_tunnel::open(at, tell) };
         *me.own.lock().unwrap() = Some(made);
         if me.over.load(SeqCst) { let own = me.own.lock().unwrap().take(); drop(own); }
     });
@@ -76,7 +93,7 @@ fn end(app: &Arc<App>, t: &Tunnel, code: &str, text: String) {
     drop(s);
     if worked { app.log("tunnel.bad", why); }
     if let Some(o) = old { o.stop(); }
-    begin(app.clone(), at, next, if worked { Duration::ZERO } else { Duration::from_secs(60) });
+    begin(app.clone(), at, next, if worked { Duration::ZERO } else { Duration::from_secs(60) }, None);
 }
 /// The same through cloudflared.
 fn other(app: Arc<App>, target: String, t: Tunnel) {

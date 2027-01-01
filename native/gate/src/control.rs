@@ -38,6 +38,7 @@ fn act(app: &Arc<App>, action: &str, form: &Value, pending: &Mutex<Option<admin:
         "reset" => admin::reset(app, form)?, // the way back in when root's password is lost; whoever sits at this PC could delete the files anyway
         "open" => App::open(app, form["hours"].as_u64())?,
         "hours" => app.set_hours(form["hours"].as_u64())?,
+        "handover" => crate::handover::give(app, form)?,
         "close" => { app.close_tunnel(); json!({ "ok": true }) }
         "quit" => { let app = app.clone(); crate::small(move || { std::thread::sleep(std::time::Duration::from_millis(200)); app.quit() }); json!({ "ok": true }) }
         _ => return Ok(None),
