@@ -40,7 +40,7 @@ test('the program', { concurrency: 4 }, async (t) => {
     go('before sign-in only the sign-in page is served', {}, async (p) => {
       for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin', '/admin-script', '/account', '/devices', '/layouts', '/../data/config.json', '/data/config.json', '/words/../../data/config.json']) assert.equal((await fetch(p.gate + path)).status, 404, path);
       const r = await fetch(p.gate);
-      assert.match(await r.text(), /data-t="code6"/);
+      assert.match(await r.text(), /data-hint="code6"/);
       for (const [n, v] of [['content-security-policy', /default-src 'none'/], ['cache-control', /no-store/], ['x-frame-options', /DENY/], ['x-content-type-options', /nosniff/]]) assert.match(r.headers.get(n), v);
       assert.equal((await p.ws('/view', {})).status, 403);
       assert.equal((await p.ws('/rdp', {})).status, 403);

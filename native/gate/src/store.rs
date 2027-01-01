@@ -110,6 +110,7 @@ impl Prefs {
                 "layout" => ["us", "kr", "jp", "jpk", "cn", "ru"].contains(&word),
                 "size" => ["compact", "tkl", "101", "full"].contains(&word),
                 "speed" => v.as_u64().is_some_and(|n| (1..=10).contains(&n)),
+                "seenTouch" | "seenMouse" => v == &Value::Bool(true), // the first-time tour; the address changes, so the browser forgets
                 _ => false,
             };
             if !ok { return Err(Fail::Bad); }

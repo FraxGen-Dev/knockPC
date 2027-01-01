@@ -153,7 +153,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
                 return c.reply(200, JSON, "", Value::from(list).to_string().as_bytes(), true);
             }
             "/admin" if me.root => "admin.html", "/admin-script" if me.root => "admin.js", "/account" if me.root => "account.js",
-            "/view-script" => "view.js", "/desk-script" => "desk.js", "/keyboard" => "keyboard.js", "/idle" => "idle.js", "/terminal" => "terminal.js", "/xterm" => "xterm.js", "/xterm.css" => "xterm.css", "/layouts" => "layouts.js", "/keys" => "keys.js",
+            "/view-script" => "view.js", "/desk-script" => "desk.js", "/keyboard" => "keyboard.js", "/idle" => "idle.js", "/tour" => "tour.js", "/terminal" => "terminal.js", "/xterm" => "xterm.js", "/xterm.css" => "xterm.css", "/layouts" => "layouts.js", "/keys" => "keys.js",
             "/solo" if rdp && control => "desk.html", "/engine" if rdp && control => "engine",
             _ => return blank(c, 404),
         };
