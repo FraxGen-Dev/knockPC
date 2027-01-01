@@ -46,6 +46,10 @@ function plain(layout) {
 }
 /** The blocks to draw: letters first, then everything else on a second page (beside it when there is room). */
 export function keyboard(layout, size) {
+  if (size === 'phone') return { // beside the phone's own keyboard: only what that one lacks
+    main: [[k('Esc', 1), k('Tab', 15), k('Ctrl', 29), k('Alt', 56), k('Shift', 42, 1.15), k('Win', 0xe05b), LEFT, UP, DOWN, RIGHT]],
+    more: [F, [k('PrtSc', 'v44'), k('Ins', 0xe052), k('Del', 0xe053), k('Home', 0xe047), k('End', 0xe04f), k('PgUp', 0xe049), k('PgDn', 0xe051), k('Menu', 0xe05d)]],
+  };
   const win = (key) => size !== '101' || !['Win', 'RWin', 'Menu'].includes(key.label);
   const esc = k('Esc', 1, 1.2), top = [esc, ...F], low = [...BOTTOM[layout].filter(win), LEFT, DOWN, RIGHT];
   const main = [...(size === 'compact' ? [] : [top]), ...letters(layout), low];
@@ -66,6 +70,9 @@ export function keyboard(layout, size) {
   ];
   return { main, more };
 }
+
+/** The key that writes this character, for Ctrl and the like together with a letter from the phone's own keyboard. */
+export const keyFor = (c) => ['us', 'kr', 'ru'].flatMap((l) => plain(l).flat()).find((x) => (x.label.length === 1 && x.label.toLowerCase() === c.toLowerCase()) || x.shift === c || x.letter === c);
 
 // What a PC set to a US or a Japanese keyboard makes of each scancode: 'base' + 'with Shift'.
 const made = (layout) => Object.fromEntries(letters(layout).flat().filter((x) => x.shift).map((x) => [x.code, x.label + x.shift]));

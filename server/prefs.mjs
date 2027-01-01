@@ -8,6 +8,7 @@ export const LANGS = ['ko', 'en', 'ja', 'zh', 'ru'];
 const ALLOWED = {
   lang: (v) => LANGS.includes(v),
   layout: (v) => ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'].includes(v),
+  keys: (v) => ['pc', 'phone'].includes(v),
   size: (v) => ['compact', 'tkl', '101', 'full'].includes(v),
   speed: (v) => Number.isInteger(v) && v >= 1 && v <= 10,
   seenTouch: (v) => v === true, // the first-time tour. Kept here: the address changes, so the browser forgets

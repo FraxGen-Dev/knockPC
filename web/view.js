@@ -1,7 +1,7 @@
 // Shows the PC's current screen next to whoever else is looking at it, with a touchpad, mouse buttons and a PC keyboard.
 import { choices, guess, speak, t } from '/i18n';
 import { createStay } from '/idle';
-import { createKeyboard } from '/keyboard';
+import { createKeyboard, createTyping } from '/keyboard';
 import { ownLayout } from '/layouts';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +21,9 @@ let view = { x: 0, y: 0, s: 0 };
 let cursor = { x: 0, y: 0 };
 const withMouse = matchMedia('(hover: hover) and (pointer: fine)').matches; // another PC rather than a phone
 let steering = 0; // until when this phone, not the PC, decides where the cursor is drawn
-const say = (line) => { if ((!watching || ['n', 's', 'z'].includes(line[0])) && ws?.readyState === 1) ws.send(line); };
+let typing = null; // what is being written with the phone's own keyboard
+const say = (line) => { if (/^(kd|d|v|p|c|t) /.test(`${line} `)) typing?.settle(); out(line); };
+const out = (line) => { if ((!watching || ['n', 's', 'z'].includes(line[0])) && ws?.readyState === 1) ws.send(line); };
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const stay = createStay(() => post('/active').catch(() => {}));
 let touched = 0; // looking without touching the PC also counts as being here
@@ -169,18 +171,23 @@ function type(text) {
   keyboard.reset(); // text must not arrive as Ctrl+letters
   send64('t', text);
 }
-function send64(command, text) {
+function send64(command, text, say_ = say) {
   const chars = [...text];
   for (let i = 0; i < chars.length; i += 200) {
     const bytes = new TextEncoder().encode(chars.slice(i, i + 200).join(''));
-    say(`${command} ${btoa(String.fromCharCode(...bytes))}`);
+    say_(`${command} ${btoa(String.fromCharCode(...bytes))}`);
   }
 }
 const keyboard = createKeyboard($('kbd'), (line) => say(line));
 const switcher = me.system === 'mac' ? ['v21'] : [57435, 57]; // how this system changes its input language
 keyboard.state({ hangul: false, switcher });
-const look = () => keyboard.draw(prefs.layout ?? ownLayout[prefs.lang ?? guess()], prefs.size ?? 'full');
+const ownKeys = () => prefs.keys === 'phone' && !withMouse && !watching;
+const look = () => { document.body.classList.toggle('ownkeys', ownKeys()); keyboard.draw(prefs.layout ?? ownLayout[prefs.lang ?? guess()], ownKeys() ? 'phone' : prefs.size ?? 'full'); };
 look();
+typing = createTyping($('typed'), { out, text: (text) => { keyboard.spend(); send64('t', text, out); }, chord: (c) => keyboard.chord(c) });
+// Pressing the mouse, a key or the picture must not put the phone's keyboard away.
+for (const id of ['bar', 'stage']) $(id).addEventListener('mousedown', (e) => { if (document.activeElement === $('typed') && !e.target.closest('input, textarea')) e.preventDefault(); });
+for (const t of ['focus', 'blur']) $('typed').addEventListener(t, () => { layout(); for (const ms of [60, 400]) setTimeout(layout, ms); });
 
 // --- a PC without a desktop shows its terminal instead of a picture ---
 let term = null, asked = false;
@@ -237,6 +244,8 @@ function setSpeed(to) {
 // --- this person's own settings ---
 const options = (select, prefix, values, value) => { select.replaceChildren(...values.map((v) => Object.assign(document.createElement('option'), { value: v, textContent: t(`${prefix}.${v}`) }))); select.value = value; };
 function fillPrefs() {
+  options($('pKeys'), 'ky', ['pc', 'phone'], prefs.keys ?? 'pc');
+  for (const id of ['pLayout', 'pSize']) $(id).parentElement.hidden = prefs.keys === 'phone';
   options($('pLayout'), 'ly', ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'], prefs.layout ?? ownLayout[prefs.lang ?? guess()]);
   options($('pSize'), 'sz', ['compact', 'tkl', '101', 'full'], prefs.size ?? 'full');
 }
@@ -262,7 +271,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pref
 $('prefsDone').addEventListener('click', () => { $('prefs').hidden = true; });
 $('prefs').addEventListener('click', (e) => { if (e.target === $('prefs')) $('prefs').hidden = true; });
 choices($('pLang'), async (l) => { await keepPref({ lang: l }); location.reload(); });
-for (const [id, name] of [['pLayout', 'layout'], ['pSize', 'size']]) $(id).addEventListener('change', () => { keyboard.reset(); keepPref({ [name]: $(id).value }); look(); pageName(); layout(); });
+for (const [id, name] of [['pKeys', 'keys'], ['pLayout', 'layout'], ['pSize', 'size']]) $(id).addEventListener('change', () => { keyboard.reset(); keepPref({ [name]: $(id).value }); fillPrefs(); $('kbd').classList.remove('second'); if (folded) foldKeys(false); look(); pageName(); layout(); });
 $('pSpeed').addEventListener('input', () => setSpeed(Number($('pSpeed').value)));
 $('admin').hidden = me.role !== 'root';
 $('pTouch').hidden = withMouse || watching;
@@ -325,7 +334,7 @@ function toggleFn() {
   $('bar').classList.toggle('open', on); // floats over the picture: nothing else moves
 }
 $('fn').addEventListener('click', toggleFn);
-const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? 'ABC' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? '↑ ↓ ← →' : '123 ↑↓'; };
+const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? (ownKeys() ? 'Ctrl' : 'ABC') : ownKeys() ? 'F1–F12' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? '↑ ↓ ← →' : '123 ↑↓'; };
 pageName();
 $('page').addEventListener('click', () => { $('kbd').classList.toggle('second'); pageName(); keyboard.reset(); });
 let folded = false;
@@ -337,6 +346,7 @@ async function guide() {
   if ($('tour') || watching || term) return;
   const { tour } = await import('/tour');
   keyboard.reset();
+  $('typed').blur();
   if (!$('combo').hidden) toggleFn();
   if (folded) foldKeys(false);
   if (!$('stop').hidden) return; // the connection went in the meantime
@@ -345,7 +355,12 @@ async function guide() {
 $('help').hidden = watching;
 $('help').addEventListener('click', () => { $('prefs').hidden = true; guide(); });
 function foldKeys(on) { folded = on; $('fold').setAttribute('aria-pressed', !on); $('page').disabled = on; keyboard.reset(); layout(); }
-$('fold').addEventListener('click', () => foldKeys(!folded));
+$('fold').addEventListener('click', () => {
+  if (!ownKeys()) return foldKeys(!folded);
+  if (document.activeElement === $('typed')) return $('typed').blur();
+  document.body.classList.add('typing'); // shown first: a hidden field cannot be written in
+  $('typed').focus();
+});
 function release() { keyboard.reset(); held.clear(); down.clear(); pressed.clear(); roll = null; }
 
 // --- a real mouse and keyboard, when this page is open on another PC ---
@@ -573,11 +588,15 @@ function layout() {
   $('app').style.height = `${v ? Math.round(v.height * v.scale) : innerHeight}px`; // should Safari zoom the page, its own height shrinks
   // Only naming a new shortcut still calls the phone's own keyboard; it needs the room.
   const own = ['name', 'words'].includes(document.activeElement?.id) && !withMouse;
+  const typingNow = document.activeElement === $('typed');
+  document.body.classList.toggle('typing', typingNow);
+  $('typed').hidden = !ownKeys();
+  if (ownKeys()) $('fold').setAttribute('aria-pressed', typingNow);
   $('deck').hidden = own || watching;
   $('kbd').hidden = own || folded || watching;
   $('combo').style.bottom = withMouse || !floats() ? '' : `${$('bar').getBoundingClientRect().bottom - $('deck').getBoundingClientRect().top}px`;
   window.scrollTo(0, 0);
-  if (started && !zoomed && !withMouse) view.s = filling();
+  if (started && !zoomed && !withMouse && !typingNow) view.s = filling(); // while writing the picture keeps its size, or nobody could read it
   if (started) camera();
   term?.resize();
 }
@@ -593,13 +612,13 @@ upright.addEventListener('change', () => {
   touches.clear();
   gesture = null;
   for (const el of document.querySelectorAll('#deck .on')) el.classList.remove('on');
-  if (!['name', 'words'].includes(document.activeElement?.id)) zoomed = false; // the phone's own keyboard also changes the shape
+  if (!['name', 'words', 'typed'].includes(document.activeElement?.id)) zoomed = false; // the phone's own keyboard also changes the shape
   layout();
   for (const ms of [120, 400, 900]) setTimeout(layout, ms);
 });
 for (const id of ['name', 'words']) for (const t of ['focus', 'blur']) $(id).addEventListener(t, () => setTimeout(layout, 60));
 // The page itself never zooms, scrolls or bounces; only the button lists scroll. Safari needs each of these.
-document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #term, input')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #term, input, textarea')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { for (const b of [...held]) button(b, false); return keyboard.reset(); } // nothing stays pressed on the PC

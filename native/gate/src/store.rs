@@ -108,6 +108,7 @@ impl Prefs {
                 "shortcuts" => { next.insert(name.clone(), check_shortcuts(v).ok_or(Fail::Bad)?); continue; }
                 "lang" => LANGS.contains(&word),
                 "layout" => ["us", "kr", "jp", "jpk", "cn", "ru"].contains(&word),
+                "keys" => ["pc", "phone"].contains(&word),
                 "size" => ["compact", "tkl", "101", "full"].contains(&word),
                 "speed" => v.as_u64().is_some_and(|n| (1..=10).contains(&n)),
                 "seenTouch" | "seenMouse" => v == &Value::Bool(true), // the first-time tour; the address changes, so the browser forgets

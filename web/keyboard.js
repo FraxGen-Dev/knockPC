@@ -4,7 +4,7 @@
 // Ctrl, Alt, Shift and Win go down the moment they are touched. A short tap leaves one down for the next key or click,
 // except Win: it comes up with the finger, so a tap opens Start as on a real keyboard. Two quick taps on the same key
 // keep it down; any press after that, on either side of the keyboard, lets it go. Hammering never leaves one down.
-import { face, keyboard, translate } from '/layouts';
+import { face, keyboard, keyFor, translate } from '/layouts';
 
 const MODS = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win', 54: 'Shift', 57373: 'Ctrl', 57400: 'Alt', 57436: 'Win' };
 const TAP = 300, QUICK = 400, HOLD = 420, REPEAT = 45; // milliseconds
@@ -183,6 +183,13 @@ export function createKeyboard(root, say) {
   for (const t of ['touchend', 'touchcancel']) addEventListener(t, lifted, { capture: true, passive: true });
   return {
     spend,
+    /** Takes a character from the phone's own keyboard if it belongs to a held Ctrl, Alt or Win. */
+    chord(c) {
+      if (![...isDown].some((m) => MODS[m] !== 'Shift')) return false;
+      const info = c === ' ' ? { label: 'Space', code: 57 } : keyFor(c);
+      if (info) send(info); else spend();
+      return true;
+    },
     reset() {
       for (const f of fingers.values()) if (f.mod) f.el.classList.remove('on'); else finish(f, false);
       fingers.clear();
@@ -194,4 +201,64 @@ export function createKeyboard(root, say) {
     /** From the PC: whether its input method is on, what its layout prints, and how it switches languages. */
     state({ hangul, keys: now = 'us', caps: lock = false, switcher }) { pc = now; caps = lock; if (switcher) langKey = switcher; on = hangul || now === 'ru' || (now === 'other' && kind === 'ru'); root.classList.toggle('hangul', on); faces(); },
   };
+}
+
+const PAD = '\u200b', ROOM = 24; // unseen characters in front, so that Backspace in an empty field is noticed
+const graphemes = (text) => (Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].length : [...text].length);
+/**
+ * The phone's own keyboard, whichever it is. What stands in the field is kept the same on the PC: letters that change while
+ * they are put together (Hangul, suggestions, dictation) are taken back there and written again.
+ */
+export function createTyping(field, { out, text, chord }) {
+  let sent = '', pads = ROOM, timer = 0, composing = false, busy = false;
+  const choosing = navigator.languages.some((l) => /^(ja|zh)/.test(l)); // there a word is chosen from a list before it counts
+  const typed = () => field.value.replaceAll(PAD, '');
+  const back = (n) => { for (; n > 0; n--) { out('kd 14'); out('ku 14'); } };
+  function clear() {
+    clearTimeout(timer);
+    sent = '';
+    pads = ROOM;
+    const here = document.activeElement === field;
+    field.value = here ? PAD.repeat(ROOM) : ''; // empty it shows what it is for
+    if (here) field.setSelectionRange(ROOM, ROOM);
+  }
+  function push(want) {
+    clearTimeout(timer);
+    const a = [...sent], b = [...want];
+    let same = 0;
+    while (same < a.length && a[same] === b[same]) same++;
+    back(graphemes(a.slice(same).join('')));
+    sent = want;
+    const lines = b.slice(same).join('').split('\n');
+    lines.forEach((part, i) => { if (i) { out('kd 28'); out('ku 28'); } if (part) text(part); });
+    if (lines.length > 1) clear();
+  }
+  function changed() {
+    clearTimeout(timer);
+    const now = typed(), left = field.value.length - now.length;
+    if (!now && !sent && left < pads) { // Backspace with nothing of ours to delete; a long one may take many unseen ones at once
+      back(1);
+      pads = left;
+      if (pads < 4) clear(); else timer = setTimeout(clear, 800);
+      return;
+    }
+    pads = left;
+    const more = now.startsWith(sent) ? now.slice(sent.length) : '';
+    if ([...more].length === 1) { busy = true; const taken = chord(more); busy = false; if (taken) return clear(); }
+    if (now.includes('\n')) return push(now);
+    if (composing) { if (!choosing) timer = setTimeout(() => push(typed()), 250); return; }
+    // The last Hangul letter may still grow: it waits a moment. What is before it goes at once.
+    const growing = /(\p{Script=Hangul}|[·‥ㆍ])$/u.test(now), ready = growing ? [...now].slice(0, -1).join('') : now;
+    if (ready.startsWith(sent)) push(ready);
+    if (ready !== now || sent !== now) timer = setTimeout(() => push(typed()), growing ? 250 : 40);
+  }
+  field.addEventListener('input', changed);
+  field.addEventListener('compositionstart', () => { composing = true; });
+  field.addEventListener('compositionend', () => { composing = false; changed(); });
+  field.addEventListener('focus', () => { if (!typed()) clear(); });
+  field.addEventListener('blur', () => { composing = false; settle(); clear(); });
+  /** Something else is about to happen on the PC: finish what was typed and start anew. */
+  function settle() { if (!busy && (typed() || sent)) { push(typed()); clear(); } }
+  clear();
+  return { settle };
 }
