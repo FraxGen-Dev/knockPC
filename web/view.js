@@ -226,7 +226,7 @@ function pace(by) { setSpeed(level + by); note(t('v.speed', { n: level })); }
 // --- this person's own settings ---
 const options = (select, prefix, values, value) => { select.replaceChildren(...values.map((v) => Object.assign(document.createElement('option'), { value: v, textContent: t(`${prefix}.${v}`) }))); select.value = value; };
 function fillPrefs() {
-  options($('pLayout'), 'ly', ['us', 'kr', 'jp', 'cn', 'ru'], prefs.layout ?? ownLayout[prefs.lang ?? guess()]);
+  options($('pLayout'), 'ly', ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'], prefs.layout ?? ownLayout[prefs.lang ?? guess()]);
   options($('pSize'), 'sz', ['compact', 'tkl', '101', 'full'], prefs.size ?? 'full');
 }
 async function myDevices() {

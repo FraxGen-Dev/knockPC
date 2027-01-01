@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { LANGS } from '../server/prefs.mjs';
 import { DEFAULTS } from '../server/shortcuts.mjs';
-import { keyboard, translate } from '../web/layouts.js';
+import { face, keyboard, translate } from '../web/layouts.js';
 
 const web = new URL('../web/', import.meta.url), read = (f) => readFileSync(new URL(f, web), 'utf8');
 const words = Object.fromEntries(await Promise.all(LANGS.map(async (l) => [l, (await import(`../web/words/${l}.js`)).default])));
@@ -30,7 +30,7 @@ test('every word a page or the server asks for exists, and no page holds words o
   for (const [, k] of code.matchAll(/\blog\('([\w.]+)'/g)) has(`ev.${k}`, 'log');
 });
 test('every keyboard can write its language and every sign', () => {
-  const letters = { us: 26, kr: 26, jp: 26, cn: 26, ru: 26 }, signs = '`~!@#$%^&*()-_=+[{]}\\|;:\'",<.>/?';
+  const letters = { us: 26, kr: 26, jp: 26, jpk: 26, cn: 26, ru: 26 }, signs = '`~!@#$%^&*()-_=+[{]}\\|;:\'",<.>/?';
   for (const layout of Object.keys(letters)) for (const size of ['compact', 'tkl', '101', 'full']) {
     const all = Object.values(keyboard(layout, size)).flat(2), name = `${layout} ${size}`;
     assert.equal(all.filter((k) => /^[A-Z]$/.test(k.label)).length, 26, name);
@@ -50,4 +50,27 @@ test('a key writes what it shows, even when the PC is set to the other keyboard'
   assert.deepEqual(translate(key('us', "'"), 'jis', none), { text: "'" });
   assert.deepEqual(translate(key('jp', '['), 'us', { shift: false, chord: true }), { code: 26 }, 'Ctrl+[ still is Ctrl+[');
   assert.deepEqual(translate(key('kr', '['), 'other', none), { code: 26 });
+});
+test('keys show what Shift and Caps Lock make of them', () => {
+  const key = (layout, label) => keyboard(layout, 'full').main.flat().find((k) => k.label === label), at = (layout, label, shift, caps = false) => Object.values(face(key(layout, label), { shift, caps }));
+  assert.deepEqual([...'QWERTOPA'].map((c) => at('kr', c, true)[1]).join(''), 'ㅃㅉㄸㄲㅆㅒㅖㅁ');
+  assert.deepEqual([...'QWERTOPA'].map((c) => at('kr', c, false, true)[1]).join(''), 'ㅂㅈㄷㄱㅅㅐㅔㅁ', 'Caps Lock does not double');
+  assert.deepEqual([at('us', 'Q', false)[0], at('us', 'Q', true)[0], at('us', 'Q', false, true)[0], at('us', 'Q', true, true)[0]], ['q', 'Q', 'Q', 'q']);
+  assert.deepEqual([at('us', '1', false), at('us', '1', true), at('us', '1', false, true)], [['1', '!'], ['!', '1'], ['1', '!']]);
+  assert.deepEqual([at('ru', 'Q', true), at('ru', '[', false), at('ru', '[', true)], [['Q', 'Й'], ['[', 'х'], ['{', 'Х']]);
+  assert.deepEqual(at('us', 'Enter', true)[0], 'Enter');
+});
+test('each language sees its own signs while its input is on', () => {
+  const row = (layout, labels, shift, on = true) => [...labels].map((c) => { const key = Object.values(keyboard(layout, 'full')).flat(2).find((k) => k.label === c), f = face(key, { shift, caps: false, on, layout }); return key.letter ? f.other : f.main; }).join('');
+  assert.equal(row('jp', '-,./[]', false), 'ー、。・「」');
+  assert.equal(row('jp', '-,./[]', false, false), '-,./[]');
+  assert.equal(row('jpk', '1234567890-^¥', false), 'ぬふあうえおやゆよわほへー');
+  assert.equal(row('jpk', '3456789E0Z[],./', true), 'ぁぅぇぉゃゅょぃをっ「」、。・');
+  assert.equal(row('jpk', 'QWERTYUIOPASDFGHJKLZXCVBNM', false), 'たていすかんなにらせちとしはきくまのりつさそひこみも');
+  assert.equal(row('cn', ",.;'[]\\", false), '，。；‘【】、');
+  assert.equal(row('cn', '1469-,./', true), '！￥…（—《》？');
+  assert.equal(row('ru', '1234567890/\\', true), '!"№;%:?*(),/');
+  assert.equal(row('ru', '/\\', false), '.\\');
+  const kana = keyboard('jpk', 'full').main.flat().filter((x) => x.letter).flatMap((x) => [x.letter, x.letterShift]).filter((c) => /[ぁ-ん]/.test(c ?? ''));
+  assert.equal(new Set(kana).size, 45 + 1 + 9, 'all kana, を and the small ones');
 });

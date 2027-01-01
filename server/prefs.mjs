@@ -7,7 +7,7 @@ import { plain } from './users.mjs';
 export const LANGS = ['ko', 'en', 'ja', 'zh', 'ru'];
 const ALLOWED = {
   lang: (v) => LANGS.includes(v),
-  layout: (v) => ['us', 'kr', 'jp', 'cn', 'ru'].includes(v),
+  layout: (v) => ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'].includes(v),
   size: (v) => ['compact', 'tkl', '101', 'full'].includes(v),
   speed: (v) => Number.isInteger(v) && v >= 1 && v <= 10,
 };

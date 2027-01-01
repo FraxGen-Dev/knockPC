@@ -26,7 +26,7 @@ Out: `[u32 little-endian length][1 byte type][body]`, length counting the type b
 
 - type 1, a picture: `u16 w, u16 h, i16 cursorX, i16 cursorY, u16 count`, then for each piece `u16 x, u16 y, u16 w, u16 h, i32 size, JPEG bytes`. Little-endian. Only what changed is sent; the first one is whole. One picture is sent for each credit (`n`).
 - type 2, state as JSON, when it changes: `{"kind":"screen","usable":true,"plugged":true,"battery":80,"screens":1,"hangul":false,"keys":"us"}`
-  - `kind`: `screen` or `terminal`. `battery`: -1 when there is none. `hangul`: the input method of the focused window is on (Hangul, kana, pinyin). `keys`: what the PC makes of plain scancodes, `us`, `jis`, `ru` or `other`.
+  - `kind`: `screen` or `terminal`. `battery`: -1 when there is none. `hangul`: the input method of the focused window is on (Hangul, kana, pinyin). `keys`: what the PC makes of plain scancodes, `us`, `jis`, `ru` or `other`. `caps`: Caps Lock is on; leave it out when unknown.
   - `usable:false` may carry `"why"`: `locked`, `permission` or `no-screen`.
 - type 5, terminal output bytes (only `kind: terminal`).
 

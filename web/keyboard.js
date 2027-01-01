@@ -2,7 +2,7 @@
 // Which keys there are is in layouts.js.
 // Kept under the finger it goes down for real, repeats like a PC keyboard, and comes up with the finger.
 // Ctrl, Alt, Shift and Win go down the moment they are touched. A short tap leaves one down for the next key or click.
-import { keyboard, translate } from '/layouts';
+import { face, keyboard, translate } from '/layouts';
 
 const MODS = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win', 54: 'Shift', 57373: 'Ctrl', 57400: 'Alt', 57436: 'Win' };
 const TAP = 300, HOLD = 420, REPEAT = 45; // milliseconds
@@ -11,8 +11,9 @@ export function createKeyboard(root, say) {
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
   bubble.hidden = true;
-  let pc = 'us', langKey = [57435, 57]; // Win+Space
+  let pc = 'us', caps = false, on = false, kind = 'us', langKey = [57435, 57]; // Win+Space
   function draw(layout, size) {
+    kind = layout;
     keys.clear();
     root.replaceChildren();
     root.dataset.size = size;
@@ -30,12 +31,10 @@ export function createKeyboard(root, say) {
           key.style.setProperty('--n', [...label].reduce((n, c) => n + (c > '\u1100' ? 1.05 : 0.62), 0)); // its length, so a long word shrinks to fit
           key.setAttribute('role', 'button');
           key.setAttribute('aria-label', label);
-          const face = document.createElement('span');
-          const main = document.createElement('b');
-          main.textContent = label;
-          face.append(main);
-          if (letter || shift) { const s = document.createElement('small'); s.textContent = letter || shift; face.append(s); }
-          key.append(face);
+          const top = document.createElement('span');
+          top.append(document.createElement('b'));
+          if (letter || shift) top.append(document.createElement('small'));
+          key.append(top);
           keys.set(key, info);
           r.append(key);
         }
@@ -44,6 +43,17 @@ export function createKeyboard(root, say) {
       root.append(block);
     }
     root.append(bubble);
+    faces();
+  }
+  const shifted = () => isDown.has(42) || isDown.has(54);
+  /** The keys show what they write with Shift and Caps Lock as they are now. */
+  function faces() {
+    for (const [el, info] of keys) {
+      const { main, other } = face(info, { shift: shifted(), caps, on, layout: kind }), [b, small] = el.firstChild.children;
+      if (b.textContent !== main) b.textContent = main;
+      if (small && small.textContent !== other) small.textContent = other;
+      if (info.code === 58) el.classList.toggle('lit', caps);
+    }
   }
 
   const fingers = new Map(); // pointer -> { key, timer, code } or { mod, el, since, used }
@@ -55,7 +65,8 @@ export function createKeyboard(root, say) {
       el.classList.toggle('once', latched.get(code) === 'once');
       el.classList.toggle('lock', latched.get(code) === 'lock');
     }
-    root.classList.toggle('shift', isDown.has(42) || isDown.has(54));
+    root.classList.toggle('shift', shifted());
+    faces();
   };
   const modDown = (m) => { if (!isDown.has(m)) { isDown.add(m); say(`kd ${m}`); } };
   const modUp = (m) => { latched.delete(m); if (isDown.delete(m)) say(`ku ${m}`); };
@@ -68,7 +79,7 @@ export function createKeyboard(root, say) {
   const under = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.key'); return el && root.contains(el) ? el : null; };
 
   /** What pressing this key means on this PC right now. */
-  const meaning = (info) => translate(info, pc, { shift: isDown.has(42) || isDown.has(54), chord: [...isDown].some((m) => MODS[m] !== 'Shift') });
+  const meaning = (info) => translate(info, pc, { shift: shifted(), chord: [...isDown].some((m) => MODS[m] !== 'Shift') });
   const write = (text) => say(`t ${btoa(text)}`); // only the plain symbols of a keyboard come here
   function send(info) {
     const { code, text } = meaning(info);
@@ -98,7 +109,8 @@ export function createKeyboard(root, say) {
     }, HOLD);
     if (type === 'mouse' || info.label.length > 1) { bubble.hidden = true; return; }
     const a = el.getBoundingClientRect(), b = root.getBoundingClientRect();
-    bubble.textContent = (root.classList.contains('hangul') && info.letter) || (root.classList.contains('shift') && info.shift) || info.label;
+    const now = face(info, { shift: shifted(), caps, on, layout: kind });
+    bubble.textContent = root.classList.contains('hangul') && info.letter ? now.other : now.main;
     bubble.style.left = `${Math.max(26, Math.min(b.width - 26, a.left - b.left + a.width / 2))}px`;
     bubble.style.top = `${a.top - b.top - 58}px`;
     bubble.hidden = false;
@@ -156,6 +168,6 @@ export function createKeyboard(root, say) {
     },
     draw,
     /** From the PC: whether its input method is on, what its layout prints, and how it switches languages. */
-    state({ hangul, keys: now = 'us', switcher }) { pc = now; if (switcher) langKey = switcher; root.classList.toggle('hangul', hangul || now === 'ru'); },
+    state({ hangul, keys: now = 'us', caps: lock = false, switcher }) { pc = now; caps = lock; if (switcher) langKey = switcher; on = hangul || now === 'ru' || (now === 'other' && kind === 'ru'); root.classList.toggle('hangul', on); faces(); },
   };
 }

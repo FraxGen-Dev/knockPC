@@ -29,6 +29,7 @@ static class Program
     [DllImport("user32")] static extern int GetSystemMetrics(int i);
     [DllImport("user32")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] static extern short GetKeyState(int key);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
     [DllImport("user32")] static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32")] static extern uint MapVirtualKeyEx(uint code, uint how, IntPtr layout);
@@ -175,6 +176,7 @@ static class Program
         string said = "";
         bool hangul = false;
         string keys = "us";
+        bool caps = false;
         long imeAt = -10000, checkedAt = -10000, changedAt = 0, sentAt = -10000, bigAt = -10000, openAt = 0;
         int refused = 0;
         POINT lastCursor = new POINT();
@@ -206,11 +208,11 @@ static class Program
             if (start - imeAt > 250)
             {
                 imeAt = start;
-                if (reachable) { hangul = Hangul(); keys = Keys(); }
+                if (reachable) { hangul = Hangul(); keys = Keys(); caps = (GetKeyState(0x14) & 1) != 0; }
                 GetSystemPowerStatus(out power);
             }
             bool usable = reachable && monitors > 0;
-            string status = "{\"kind\":\"screen\",\"keys\":\"" + keys + "\",\"usable\":" + (usable ? "true" : "false") + ",\"plugged\":" + (power.ac == 1 ? "true" : "false") + ",\"battery\":" + (power.pct > 100 ? -1 : (int)power.pct) + ",\"hangul\":" + (hangul ? "true" : "false") + ",\"screens\":" + monitors + "}";
+            string status = "{\"kind\":\"screen\",\"keys\":\"" + keys + "\",\"caps\":" + (caps ? "true" : "false") + ",\"usable\":" + (usable ? "true" : "false") + ",\"plugged\":" + (power.ac == 1 ? "true" : "false") + ",\"battery\":" + (power.pct > 100 ? -1 : (int)power.pct) + ",\"hangul\":" + (hangul ? "true" : "false") + ",\"screens\":" + monitors + "}";
             if (status != said)
             {
                 said = status;

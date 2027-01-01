@@ -8,7 +8,11 @@ const sym = (label, shift, code, letter, width = 1) => k(label, code, width, { s
 const F = [...Array.from({ length: 10 }, (_, i) => k(`F${i + 1}`, 59 + i)), k('F11', 87), k('F12', 88)];
 const UP = k('↑', 0xe048), LEFT = k('←', 0xe04b), DOWN = k('↓', 0xe050), RIGHT = k('→', 0xe04d);
 
+// Kana keys as on a JIS keyboard, without and with Shift.
+const KANA = { 1: 'ぬ', 2: 'ふ', 3: 'あぁ', 4: 'うぅ', 5: 'えぇ', 6: 'おぉ', 7: 'やゃ', 8: 'ゆゅ', 9: 'よょ', 0: 'わを', '-': 'ほ', '^': 'へ', '¥': 'ー', '@': '゛', '[': '゜「', ';': 'れ', ':': 'け', ']': 'む」', ',': 'ね、', '.': 'る。', '/': 'め・', '\\': 'ろ', E: 'いぃ', Z: 'つっ' };
+
 const LETTERS = {
+  jpk: ['たていすかんなにらせ', 'ちとしはきくまのり', 'つさそひこみも'],
   kr: ['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ', {}],
   ru: ['йцукенгшщз', 'фывапролд', 'ячсмить', { '`': 'ё', '[': 'х', ']': 'ъ', ';': 'ж', "'": 'э', ',': 'б', '.': 'ю' }],
 };
@@ -16,16 +20,22 @@ const BOTTOM = {
   us: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 4.4), k('Alt', 0xe038, 1.2), k('Ctrl', 0xe01d, 1.4)],
   kr: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.4), k('한/영', 'v21', 1.5, { ime: true }), k('한자', 'v25', 1.2)],
   jp: [k('Ctrl', 29, 1.3), k('Win', 0xe05b, 1.1), k('Alt', 56, 1.1), k('無変換', 'v29', 1.3), k('Space', 57, 2.6), k('変換', 'v28', 1.2), k('かな', 0x70, 1.2)],
+  get jpk() { return this.jp; },
   cn: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.8), k('中/英', 'shift', 1.5, { ime: true }), k('Ctrl', 0xe01d, 1.2)],
   ru: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.8), k('РУ/EN', 'lang', 1.5, { ime: true }), k('Ctrl', 0xe01d, 1.2)],
 };
 function letters(layout) {
+  const rows = plain(layout);
+  if (layout === 'jpk') for (const key of rows.flat()) if (KANA[key.label]) [key.letter, key.letterShift] = KANA[key.label];
+  return rows;
+}
+function plain(layout) {
   const [top = '', home = '', low = '', odd = {}] = LETTERS[layout] ?? [];
-  if (layout === 'jp') return [
+  if (layout.startsWith('jp')) return [
     [k('半/全', 41, 1.1, { ime: true }), ...digits('!"#$%&\'()'), sym('-', '=', 12), sym('^', '~', 13), sym('¥', '|', 0x7d), k('⌫', 14, 1.2)],
-    [k('Tab', 15, 1.3), ...line('QWERTYUIOP', 16), sym('@', '`', 26), sym('[', '{', 27)],
-    [k('Caps', 58, 1.4), ...line('ASDFGHJKL', 30), sym(';', '+', 39), sym(':', '*', 40), sym(']', '}', 43), k('Enter', 28, 1.5)],
-    [k('Shift', 42, 1.6), ...line('ZXCVBNM', 44), sym(',', '<', 51), sym('.', '>', 52), sym('/', '?', 53), sym('\\', '_', 0x73), UP, k('Shift', 54, 1.1)],
+    [k('Tab', 15, 1.3), ...line('QWERTYUIOP', 16, top), sym('@', '`', 26), sym('[', '{', 27)],
+    [k('Caps', 58, 1.4), ...line('ASDFGHJKL', 30, home), sym(';', '+', 39), sym(':', '*', 40), sym(']', '}', 43), k('Enter', 28, 1.5)],
+    [k('Shift', 42, 1.6), ...line('ZXCVBNM', 44, low), sym(',', '<', 51), sym('.', '>', 52), sym('/', '?', 53), sym('\\', '_', 0x73), UP, k('Shift', 54, 1.1)],
   ];
   return [
     [sym('`', '~', 41, odd['`']), ...digits('!@#$%^&*()'), sym('-', '_', 12), sym('=', '+', 13), k('⌫', 14, 1.4)],
@@ -41,9 +51,9 @@ export function keyboard(layout, size) {
   const main = [...(size === 'compact' ? [] : [top]), ...letters(layout), low];
   const nav = [[k('Ins', 0xe052), k('Home', 0xe047), k('PgUp', 0xe049)], [k('Del', 0xe053), k('End', 0xe04f), k('PgDn', 0xe051)]];
   if (size === 'compact') {
-    const at = layout === 'jp' ? 2 : 0; // a small keyboard has Esc where Caps or ` was
+    const at = layout.startsWith('jp') ? 2 : 0; // a small keyboard has Esc where Caps or ` was
     main[at] = [k('Esc', 1, main[at][0].width), ...main[at].slice(1)];
-    return { main, more: [F.slice(0, 6), F.slice(6), [k('PrtSc', 'v44'), ...nav[0], k('Menu', 0xe05d)], [layout === 'jp' ? k('Caps', 58) : sym('`', '~', 41, LETTERS[layout]?.[3]['`']), ...nav[1], k('Pause', 'v19')]] };
+    return { main, more: [F.slice(0, 6), F.slice(6), [k('PrtSc', 'v44'), ...nav[0], k('Menu', 0xe05d)], [layout.startsWith('jp') ? k('Caps', 58) : sym('`', '~', 41, LETTERS[layout]?.[3]['`']), ...nav[1], k('Pause', 'v19')]] };
   }
   const system = [k('PrtSc', 'v44'), k('ScrLk', 0x46), k('Pause', 'v19'), k('RWin', 0xe05c), k('Menu', 0xe05d), k('RAlt', 0xe038), k('RCtrl', 0xe01d)].filter(win);
   const more = size === 'tkl' ? [system.slice(0, 3), ...nav, system.slice(4), [k('⌫', 14), UP, k('Enter', 28)], [LEFT, DOWN, RIGHT]] : [
@@ -68,5 +78,21 @@ export function translate(key, pc, { shift, chord }) {
   if (!chord) return wanted ? { text: wanted } : { code: key.code };
   const code = Object.keys(table).find((c) => table[c][0] === key.label);
   return { code: code ? Number(code) : key.code };
+}
+const DOUBLE = { ㅂ: 'ㅃ', ㅈ: 'ㅉ', ㄷ: 'ㄸ', ㄱ: 'ㄲ', ㅅ: 'ㅆ', ㅐ: 'ㅒ', ㅔ: 'ㅖ' };
+// Signs an input method writes instead of the plain ones, while it is on. Two-letter ones are shown as one.
+const JA = { '-': 'ー', '~': '〜', ',': '、', '.': '。', '/': '・', '[': '「', ']': '」' };
+const ZH = { ',': '，', '.': '。', '<': '《', '>': '》', ';': '；', ':': '：', '?': '？', '!': '！', '(': '（', ')': '）', '\\': '、', '^': '…', $: '￥', _: '—', '[': '【', ']': '】', '{': '｛', '}': '｝', "'": '‘', '"': '“', '~': '～', '`': '·' };
+const SIGNS = { jp: JA, jpk: JA, cn: ZH };
+// The Russian layout of a PC puts other signs on these scancodes, without and with Shift.
+const RU = { 3: '2"', 4: '3№', 5: '4;', 7: '6:', 8: '7?', 9: '8*', 43: '\\/', 53: '.,' };
+/** What the key would write right now: `main` is the Latin letter or the sign, `other` the national letter or the sign with the other Shift. `on`: the input method, or the Russian layout, is on. */
+export function face({ label, code, shift: sign, letter, letterShift }, { shift, caps, on = false, layout = '' }) {
+  const latin = /^[A-Z]$/.test(label), big = shift !== caps; // Caps Lock turns Shift around, for letters only
+  const [a, b] = (on && layout === 'ru' && RU[code]) || [label, sign], show = (c) => (on && SIGNS[layout]?.[c]) || c;
+  return {
+    main: latin ? (big ? label : label.toLowerCase()) : b ? show(shift ? b : a) : label,
+    other: letter ? (shift && (letterShift || DOUBLE[letter])) || (big ? letter.toUpperCase() : letter) : b && show(shift ? a : b),
+  };
 }
 export const ownLayout = { ko: 'kr', en: 'us', ja: 'jp', zh: 'cn', ru: 'ru' };
