@@ -8,7 +8,8 @@
 
 - **무료입니다.** 가입할 곳도, 낼 돈도 없습니다.
 - **폰에는 아무것도 깔지 않습니다.** 쓰던 인터넷 브라우저로 열립니다. 태블릿이나 다른 PC에서도 됩니다.
-- **가볍습니다.** 폰이 받는 첫 화면은 사진 한 장보다도 작은 약 125KB입니다. 지금 만들고 있는 다음 판은 PC에서 기다리는 동안 메모리를 약 8MB만 씁니다.
+- **가볍습니다.** 폰이 받는 첫 화면은 사진 한 장보다도 작은 약 100KB입니다. 윈도우에서는 기다리는 동안 메모리를 약 9MB만 씁니다.
+- **윈도우는 파일 하나면 됩니다.** 받아서 두 번 누르세요. 설치도, 따로 깔 것도 없습니다.
 - **내 비밀번호로 잠급니다.** 인증 앱에 보이는 숫자 6자리도 함께 넣어야 열립니다.
 - **주소가 켤 때마다 바뀝니다.** 예전 주소가 새어 나가도 쓸 수 없습니다.
 - **여러 명, 여러 기기가 함께** 볼 수 있습니다.
@@ -27,28 +28,18 @@
 
 ## 시작하기
 
-**1. PC에 무료 프로그램 두 개를 깝니다**
+### 윈도우
 
-- [Node.js](https://nodejs.org) (22 이상)
-- [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/): PC를 인터넷에 안전하게 이어 주는 프로그램
+1. **[KnockPC.exe 내려받기](https://github.com/FraxGen-Dev/knockPC/releases/latest/download/KnockPC.exe)**를 누르고, 받은 파일을 새 폴더에 넣습니다.
+2. 두 번 누릅니다. "Windows의 PC 보호" 화면이 나오면 **추가 정보**, **실행**을 차례로 누르세요. 아직 쓰는 사람이 적은 새 프로그램에 나오는 화면입니다.
+3. 화면이 열리고 나머지를 차례로 알려 줍니다. 계정을 만들고, 인증 앱을 연결하고, **원격 접속 켜기**를 누르세요.
+4. 폰 카메라로 QR 코드를 찍습니다.
 
-**2. KnockPC를 받습니다**
+### 맥과 리눅스
 
-이 페이지 위쪽의 초록색 **Code** 버튼을 누르고 **Download ZIP**을 눌러 받은 뒤 압축을 풉니다. 그 폴더에서 명령창을 열고 아래를 한 번만 적습니다.
-
-```
-npm ci --omit=dev
-```
-
-**3. 켭니다**
-
-| | 두 번 누를 파일 |
-|---|---|
-| 윈도우 | `KnockPC.vbs` |
-| 맥 | `KnockPC.command` |
-| 리눅스 | `bin/knockpc` 실행 |
-
-화면이 열리고 나머지를 차례로 알려 줍니다. 계정을 만들고, 인증 앱을 연결하고, **원격 접속 켜기**를 누르세요. 그다음 폰 카메라로 QR 코드를 찍으면 됩니다.
+1. 무료 프로그램 두 개를 깝니다. [Node.js](https://nodejs.org)(22 이상)와, PC를 인터넷에 안전하게 이어 주는 [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)입니다.
+2. 이 페이지 위쪽의 초록색 **Code** 버튼을 누르고 **Download ZIP**을 눌러 받은 뒤 압축을 풉니다. 그 폴더에서 명령창을 열고 `npm ci --omit=dev`를 한 번만 적습니다.
+3. 맥은 `KnockPC.command`를 두 번 누르고, 리눅스는 `bin/knockpc`를 실행합니다. 열리는 화면이 나머지를 알려 줍니다.
 
 더 자세한 도움말(영어): [맥](docs/mac.md) · [화면이 있는 리눅스](docs/linux-desktop.md) · [리눅스 서버](docs/linux.md)
 
@@ -96,8 +87,8 @@ npm ci --omit=dev
 
 ## 개발자에게
 
-만든 방식과 다른 시스템을 더하는 법은 [docs/platform.md](docs/platform.md)에 있습니다. 언어를 더하려면 `web/words/en.js`를 복사하세요. `npm test`로 확인합니다.
+만든 방식과 다른 시스템을 더하는 법은 [docs/platform.md](docs/platform.md)에 있습니다. 언어를 더하려면 `web/words/en.js`를 복사하세요. `npm test`로 확인합니다. 윈도우 프로그램은 `native`에 있고, [GitHub가 이 코드로 직접 만듭니다](.github/workflows/release.yml). 직접 만들려면 `npm ci`, `node native/pack.mjs`를 하고 `native`에서 `cargo build --release -p knockpc`를 합니다.
 
 보안 문제를 찾으셨나요? 자세한 내용은 공개된 곳에 쓰지 말아 주세요. **Security → Report a vulnerability**가 보이면 그곳에, 없으면 연락처만 묻는 글을 남겨 주세요.
 
-[MIT 라이선스](LICENSE). [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js), [IronRDP](https://github.com/Devolutions/IronRDP)를 씁니다.
+[MIT 라이선스](LICENSE). [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js), [IronRDP](https://github.com/Devolutions/IronRDP), [Pretendard](https://github.com/orioncactus/pretendard), [Noto Sans SC](https://github.com/notofonts/noto-cjk)를 씁니다. 윈도우의 연결 기능은 [cloudflared](https://github.com/cloudflare/cloudflared)를 따라 만들었으며, KnockPC는 Cloudflare가 만든 것이 아닙니다.

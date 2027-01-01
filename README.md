@@ -8,7 +8,8 @@
 
 - **Free.** Nothing to sign up for and nothing to pay.
 - **Nothing to install on the phone.** It opens in the browser you already have. Another PC or a tablet works too.
-- **Light.** The first page your phone loads is about 125 KB, smaller than a single photo. The next version, now being made, waits on the PC in about 8 MB of memory.
+- **Light.** The first page your phone loads is about 100 KB, smaller than a single photo. On Windows, KnockPC waits in about 9 MB of memory.
+- **One file on Windows.** Download it and double-click. No setup and nothing else to install.
 - **Locked with your own password** and the 6-digit code from an authenticator app.
 - **A new address every time you turn it on.** An old one that leaks is useless.
 - **Several people or devices at once.**
@@ -27,28 +28,18 @@ If you try one of the 🧪 ones, please [tell us how it went](https://github.com
 
 ## Getting started
 
-**1. Install two free programs on the PC**
+### Windows
 
-- [Node.js](https://nodejs.org) (version 22 or newer)
-- [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/), which connects your PC to the internet safely
+1. **[Download KnockPC.exe](https://github.com/FraxGen-Dev/knockPC/releases/latest/download/KnockPC.exe)** and put it in a folder of its own.
+2. Double-click it. If Windows says it protected your PC, press **More info**, then **Run anyway**. It says so for new programs that few people have used yet.
+3. A page opens and shows you the rest: create your account, connect the authenticator app, and press **Turn on remote access**.
+4. Scan the QR code with your phone's camera.
 
-**2. Get KnockPC**
+### Mac and Linux
 
-Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it. Open a command window in that folder and type this once:
-
-```
-npm ci --omit=dev
-```
-
-**3. Start it**
-
-| | Double-click |
-|---|---|
-| Windows | `KnockPC.vbs` |
-| Mac | `KnockPC.command` |
-| Linux | run `bin/knockpc` |
-
-A page opens and shows you the rest: create your account, connect the authenticator app, and press **Turn on remote access**. Then scan the QR code with your phone's camera.
+1. Install two free programs: [Node.js](https://nodejs.org) (version 22 or newer) and [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/), which connects your PC to the internet safely.
+2. Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it. Open a command window in that folder and type this once: `npm ci --omit=dev`
+3. On a Mac, double-click `KnockPC.command`. On Linux, run `bin/knockpc`. The page that opens shows you the rest.
 
 More help: [Mac](docs/mac.md) · [Linux with a desktop](docs/linux-desktop.md) · [Linux server](docs/linux.md)
 
@@ -96,8 +87,8 @@ Open **Users and history**. There you can add a person, choose **View only** or 
 
 ## For developers
 
-How it is built and how to add a system: [docs/platform.md](docs/platform.md). To add a language, copy `web/words/en.js`. `npm test` runs the checks.
+How it is built and how to add a system: [docs/platform.md](docs/platform.md). To add a language, copy `web/words/en.js`. `npm test` runs the checks. The Windows program is in `native` and is built by [GitHub itself](.github/workflows/release.yml) from this code: `npm ci`, `node native/pack.mjs`, then `cargo build --release -p knockpc` in `native`.
 
 Found a security problem? Please do not write the details in a public issue. Use **Security → Report a vulnerability** if it is shown, or open an issue that only asks for a contact.
 
-[MIT license](LICENSE). Uses [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js) and [IronRDP](https://github.com/Devolutions/IronRDP).
+[MIT license](LICENSE). Uses [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js), [IronRDP](https://github.com/Devolutions/IronRDP), [Pretendard](https://github.com/orioncactus/pretendard) and [Noto Sans SC](https://github.com/notofonts/noto-cjk). The Windows tunnel follows [cloudflared](https://github.com/cloudflare/cloudflared); KnockPC is not made by Cloudflare.
