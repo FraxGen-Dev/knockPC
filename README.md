@@ -33,7 +33,7 @@ If you try one of the 🧪 ones, please [tell us how it went](https://github.com
 1. **[Download KnockPC.exe](https://github.com/FraxGen-Dev/knockPC/releases/latest/download/KnockPC.exe)** and put it in a folder of its own.
 2. Double-click it. If Windows says it protected your PC, press **More info**, then **Run anyway**. It says so for new programs that few people have used yet.
 3. A page opens and shows you the rest: create your account, connect the authenticator app, and press **Turn on remote access**.
-4. Scan the QR code with your phone's camera.
+4. Scan the QR code with your phone's camera, sign in, and press **View the PC**.
 
 ### Mac and Linux
 
@@ -59,6 +59,7 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest |
 | Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
 | Change language, keyboard or mouse speed | Press **More (···)** |
+| Stop looking at the PC | Press **More (···)**, then **Leave** |
 
 Touching the picture never clicks by accident.
 

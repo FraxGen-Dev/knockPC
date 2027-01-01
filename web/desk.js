@@ -210,7 +210,7 @@ async function leave() {
   location.replace('/');
 }
 $('leave').addEventListener('click', leave);
-$('share').addEventListener('click', () => location.replace('/'));
+$('share').addEventListener('click', () => location.replace('/#go'));
 
 // --- phone behaviour ---
 function layout() {

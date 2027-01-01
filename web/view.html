@@ -2,7 +2,7 @@
 <body class="desk"><div id="note" role="status" hidden></div><div id="app"><div id="stage"><div id="term" hidden></div><canvas id="screen" width="1920" height="1080"></canvas>
 <svg id="cursor" viewBox="0 0 16 22" width="26" height="36" aria-hidden="true" hidden><path d="M1 1v17l4.4-4 2.8 6.6 2.8-1.2-2.8-6.4H14z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
 <div id="power" hidden></div>
-<div id="stop" hidden><p id="why"></p><button id="again" class="main" data-icon="again" data-t="v.again"></button><button id="solo" data-icon="lock" data-t="v.solo"></button></div></div>
+<div id="stop" hidden><p id="why"></p><button id="again" class="main" data-icon="again" data-t="v.again"></button><button id="solo" data-icon="lock" data-t="v.solo"></button><button id="stopOut" data-icon="out" data-t="b.leave"></button></div></div>
 <div id="bar"><div id="menu"></div>
 <div id="combo" hidden><div id="mods" role="group" data-label="s.mods"><button type="button" data-code="29">Ctrl</button><button type="button" data-code="56">Alt</button><button type="button" data-code="42">Shift</button><button type="button" data-code="57435">Win</button></div>
 <div id="list"></div><div id="letters" hidden></div>
@@ -11,11 +11,12 @@
 <div id="deck"><div id="mouse"><button type="button" class="bare" id="left" data-icon="left" data-t="m.left"></button><div id="wheel" role="slider" data-label="m.wheel.label" aria-valuenow="0"><i></i><i></i></div><button type="button" class="bare" id="right" data-icon="right" data-t="m.right"></button></div>
 <div id="kbtop"><button type="button" class="bare" id="fold" data-icon="keys" data-t="k.keys" aria-pressed="true"></button><button type="button" class="bare" id="page" data-icon="pad"></button><button type="button" class="bare" id="fn" data-icon="bolt" aria-pressed="false" data-t="k.fn"></button><button type="button" class="bare" id="put" data-icon="paste" data-t="b.paste"></button><button type="button" class="bare" id="more" data-icon="more" data-t="b.more"></button></div></div>
 <div id="kbd"></div></div></div>
+<section id="lobby" hidden><div><header class="brand"><strong>KnockPC</strong></header><button type="button" class="main" id="lobbyGo" data-icon="desktop" data-t="toPc"></button><a class="button" id="lobbyAdmin" href="/admin" data-icon="people" data-t="manage" hidden></a><button type="button" id="lobbyOut" data-icon="out" data-t="b.exit"></button></div></section>
 <section id="prefs" role="dialog" aria-modal="true" data-label="b.more" hidden><div class="sheet"><div class="head"><button type="button" class="bare" id="prefsDone" data-icon="close" data-t="ok"></button></div>
 <div id="tiles"><button type="button" id="wide" data-icon="wide" data-t="b.wide"></button><button type="button" id="screens" data-icon="screens" data-t="b.screens" hidden></button><button type="button" id="help" data-icon="help" data-t="tour.help"></button></div>
 <div id="pTouch"><div class="group"><div class="line tall"><label for="pSpeed"><span data-t="p.speed"></span> <output id="pSpeedNow"></output></label><input type="range" id="pSpeed" min="1" max="10" step="1"></div>
 <div class="line"><label for="pLayout" data-t="p.layout"></label><select id="pLayout"></select></div><div class="line"><label for="pSize" data-t="p.size"></label><select id="pSize"></select></div></div></div>
 <div class="group"><div class="line"><label for="pLang" data-t="language"></label><select id="pLang"></select></div><a class="line go" id="admin" href="/admin" hidden><span data-t="manage"></span></a>
 <details class="line"><summary><span data-t="v.mine"></span> <b id="mineCount"></b></summary><ul class="rows" id="mine"></ul></details></div>
-<button type="button" id="exit" data-icon="out" data-t="b.exit"></button></div></section>
+<button type="button" id="exit" data-icon="out" data-t="b.leave"></button></div></section>
 <script type="module" src="/view-script"></script></body></html>

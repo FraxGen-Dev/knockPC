@@ -1,7 +1,8 @@
 // A full PC keyboard drawn on the phone. A key goes in when the finger lifts; until then it can slide to a neighbour.
 // Which keys there are is in layouts.js.
 // Kept under the finger it goes down for real, repeats like a PC keyboard, and comes up with the finger.
-// Ctrl, Alt, Shift and Win go down the moment they are touched. A short tap leaves one down for the next key or click.
+// Ctrl, Alt, Shift and Win go down the moment they are touched. A short tap leaves one down for the next key or click,
+// except Win: it comes up with the finger, so a tap opens Start as on a real keyboard.
 import { face, keyboard, translate } from '/layouts';
 
 const MODS = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win', 54: 'Shift', 57373: 'Ctrl', 57400: 'Alt', 57436: 'Win' };
@@ -150,7 +151,7 @@ export function createKeyboard(root, say) {
     f.el.classList.remove('on');
     if (touching(f.mod)) return;
     const now = latched.get(f.mod), tap = e.type === 'pointerup' && !f.used && performance.now() - f.since < TAP;
-    if (!tap || now === 'lock' || (now && MODS[f.mod] === 'Win')) modUp(f.mod); // Win twice: down and up alone opens Start
+    if (!tap || now === 'lock' || MODS[f.mod] === 'Win') modUp(f.mod);
     else latched.set(f.mod, now ? 'lock' : 'once');
     paint();
   };

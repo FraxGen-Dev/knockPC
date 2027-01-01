@@ -181,6 +181,7 @@ export default {
   'tour.start': '开始使用',
   'tour.help': '使用方法',
   'b.exit': '退出登录',
+  'b.leave': '离开',
   'b.wide': '全屏',
   'b.screens': '其他显示器',
   'v.pasteBlocked': '如要粘贴，请在浏览器询问时点击“允许”',

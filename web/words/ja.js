@@ -181,6 +181,7 @@ export default {
   'tour.start': 'はじめる',
   'tour.help': '使い方',
   'b.exit': 'ログアウト',
+  'b.leave': '画面を閉じる',
   'b.wide': '全画面',
   'b.screens': '別のモニター',
   'v.pasteBlocked': '貼り付けるには、ブラウザーの確認で「許可」を押してください',

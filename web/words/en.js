@@ -181,6 +181,7 @@ export default {
   'tour.start': 'Start',
   'tour.help': 'How to use',
   'b.exit': 'Sign out',
+  'b.leave': 'Leave',
   'b.wide': 'Full screen',
   'b.screens': 'Other monitor',
   'v.pasteBlocked': 'To paste, press Allow when the browser asks',

@@ -11,6 +11,7 @@ await speak(prefs.lang);
 const watching = me.access === 'view'; // may look, not touch; the PC enforces it too
 const stage = $('stage'), canvas = $('screen'), paint = canvas.getContext('2d', { alpha: false });
 let ws = null, asleep = false, started = false;
+let inside = false; // looking at the PC, rather than waiting in the lobby
 let beats = false; // whether this PC's program sends signs of life
 let heard = 0, tries = 0; // when the PC last said anything; automatic reconnections in a row
 let view = { x: 0, y: 0, s: 0 };
@@ -71,6 +72,7 @@ function point(p) {
 let zoomed = false; // by hand; until then the picture fills the height
 let painting = Promise.resolve();
 async function picture(data) {
+  if (!inside) return;
   const v = new DataView(data);
   const w = v.getUint16(1, true), h = v.getUint16(3, true), count = v.getUint16(9, true);
   const pieces = [];
@@ -143,7 +145,7 @@ function connect() {
       return location.replace('/');
     }
     if (document.hidden) { asleep = true; return; }
-    if (tries < 3) { note(t('v.retry'), 8000); setTimeout(() => { if (!ws) connect(); }, 700 * 2 ** tries++); return; }
+    if (tries < 3) { note(t('v.retry'), 8000); setTimeout(() => { if (!ws && inside) connect(); }, 700 * 2 ** tries++); return; }
     halt(t(still?.ok ? 'v.dropped' : 'v.noReach'), false);
   };
 }
@@ -252,13 +254,7 @@ function openPrefs() { keyboard.reset(); fillPrefs(); setSpeed(level); myDevices
 $('more').addEventListener('click', () => { $('more').blur(); openPrefs(); });
 $('wide').addEventListener('click', () => { $('prefs').hidden = true; wide(); });
 $('screens').addEventListener('click', () => { $('prefs').hidden = true; started = false; say('s'); });
-let leaving = 0;
-$('exit').addEventListener('click', () => { // asked twice: coming back takes a password and a code
-  if (performance.now() < leaving) return leave();
-  leaving = performance.now() + 4000;
-  $('exit').textContent = t('kick.sure');
-  setTimeout(() => { $('exit').textContent = t('b.exit'); }, 4000);
-});
+for (const id of ['exit', 'stopOut']) $(id).addEventListener('click', lobby);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('prefs').hidden) { e.stopImmediatePropagation(); $('prefs').hidden = true; } }, true);
 $('prefsDone').addEventListener('click', () => { $('prefs').hidden = true; });
 $('prefs').addEventListener('click', (e) => { if (e.target === $('prefs')) $('prefs').hidden = true; });
@@ -391,7 +387,7 @@ const SCAN = { Escape: 1, Minus: 12, Equal: 13, Backspace: 14, Tab: 15, BracketL
 for (let i = 1; i <= 10; i++) SCAN[`F${i}`] = 58 + i;
 window.addEventListener('keydown', (e) => {
   const code = SCAN[e.code];
-  if (!code || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || $('tour') || term) return;
+  if (!code || !inside || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || $('tour') || term) return;
   e.preventDefault();
   down.add(code);
   say(`kd ${code}`);
@@ -570,7 +566,8 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- phone behaviour ---
 function layout() {
-  $('app').style.height = `${window.visualViewport?.height ?? innerHeight}px`;
+  const v = window.visualViewport;
+  $('app').style.height = `${v ? Math.round(v.height * v.scale) : innerHeight}px`; // should Safari zoom the page, its own height shrinks
   // Only naming a new shortcut still calls the phone's own keyboard; it needs the room.
   const own = ['name', 'words'].includes(document.activeElement?.id) && !withMouse;
   $('deck').hidden = own || watching;
@@ -583,6 +580,20 @@ function layout() {
 }
 window.visualViewport?.addEventListener('resize', layout);
 window.addEventListener('resize', layout);
+// Turned: fingers that were down may never be reported as lifted, and a zoom made for the other way no longer fits.
+// Safari tells the new size late, so it is asked again a few times.
+const upright = matchMedia('(orientation: portrait)');
+upright.addEventListener('change', () => {
+  if (withMouse) return;
+  for (const b of [...held]) button(b, false);
+  release();
+  touches.clear();
+  gesture = null;
+  for (const el of document.querySelectorAll('#deck .on')) el.classList.remove('on');
+  if (!['name', 'words'].includes(document.activeElement?.id)) zoomed = false; // the phone's own keyboard also changes the shape
+  layout();
+  for (const ms of [120, 400, 900]) setTimeout(layout, ms);
+});
 for (const id of ['name', 'words']) for (const t of ['focus', 'blur']) $(id).addEventListener(t, () => setTimeout(layout, 60));
 // The page itself never zooms, scrolls or bounces; only the button lists scroll. Safari needs each of these.
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #term, input')) e.preventDefault(); }, { passive: false });
@@ -592,11 +603,39 @@ document.addEventListener('visibilitychange', () => {
   heard = performance.now() - 11_000; // ask for a sign of life soon
   if (asleep) { asleep = false; tries = 0; connect(); }
 });
+/** The waiting room: signed in, but not connected to the PC's screen. Coming back takes one press. */
+function lobby() {
+  inside = false;
+  asleep = false;
+  closeTour?.();
+  for (const b of [...held]) button(b, false);
+  release();
+  const old = ws;
+  ws = null; // first, so its end is not taken for a lost connection
+  old?.close();
+  stay.hide();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  for (const id of ['prefs', 'note', 'stop']) $(id).hidden = true;
+  $('app').hidden = true;
+  $('lobby').hidden = false;
+  history.replaceState(null, '', '/');
+}
+function enter() {
+  inside = true;
+  tries = 0;
+  $('lobby').hidden = true;
+  $('app').hidden = false;
+  history.replaceState(null, '', '/#go'); // loaded again, it comes back to the screen
+  layout();
+  connect();
+}
 async function leave() {
   await fetch('/logout', { method: 'POST' }).catch(() => {});
   location.replace('/');
 }
 $('again').addEventListener('click', () => { tries = 0; connect(); });
 $('solo').addEventListener('click', () => location.assign('/solo'));
-layout();
-connect();
+$('lobbyAdmin').hidden = me.role !== 'root';
+$('lobbyGo').addEventListener('click', enter);
+$('lobbyOut').addEventListener('click', () => { $('lobbyOut').disabled = true; leave(); });
+if (location.hash === '#go') enter(); else lobby(); // asked for the screen itself, as from the management page

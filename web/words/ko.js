@@ -181,6 +181,7 @@ export default {
   'tour.start': '시작하기',
   'tour.help': '사용법',
   'b.exit': '로그아웃',
+  'b.leave': '나가기',
   'b.wide': '전체 화면',
   'b.screens': '다른 모니터',
   'v.pasteBlocked': '글을 넣으려면 브라우저가 물을 때 "허용"을 눌러 주세요',
