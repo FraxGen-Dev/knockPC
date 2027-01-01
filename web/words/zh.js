@@ -80,7 +80,7 @@ export default {
   'always': '不限时',
   'hours': '{n} 小时',
   'close': '关闭远程访问',
-  'manage': '用户和连接记录',
+  'manage': '用户管理',
   'openIt': '打开',
   'quit': '退出 KnockPC',
   'quit.do': '退出',

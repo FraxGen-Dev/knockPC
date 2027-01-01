@@ -80,7 +80,7 @@ export default {
   'always': 'No limit',
   'hours': '{n} h',
   'close': 'Turn off remote access',
-  'manage': 'Users and history',
+  'manage': 'Manage users',
   'openIt': 'Open',
   'quit': 'Quit KnockPC',
   'quit.do': 'Quit',

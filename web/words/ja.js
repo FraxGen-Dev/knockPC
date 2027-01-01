@@ -80,7 +80,7 @@ export default {
   'always': '制限なし',
   'hours': '{n}時間',
   'close': 'リモート接続をオフ',
-  'manage': 'ユーザーと接続履歴',
+  'manage': 'ユーザー管理',
   'openIt': '開く',
   'quit': 'KnockPCを終了',
   'quit.do': '終了',

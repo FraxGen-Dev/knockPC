@@ -72,6 +72,7 @@ async function language(l) {
   $('lang').value = $('lang2').value = l;
   hoursRow();
   if (step === 1 || step === 2) setup();
+  for (const id of ['manage', 'quit', 'copy']) $(id).title = t(id);
   refresh();
 }
 const copy = async (b, text) => {
@@ -83,6 +84,7 @@ try { kept = localStorage.getItem('lang') ?? ''; } catch { /* private mode */ }
 await speak(kept);
 for (const id of ['lang', 'lang2']) choices($(id), language);
 hoursRow();
+for (const id of ['manage', 'quit', 'copy']) $(id).title = t(id);
 $('later').addEventListener('click', () => { go(0); refresh(); });
 $('finish').addEventListener('click', async () => { go(0); await act('open', { hours: state.hours }); });
 $('copycmd').addEventListener('click', () => copy($('copycmd'), state.install));
@@ -94,8 +96,9 @@ $('quit').addEventListener('click', async () => {
   // While open, one stray press must not cut off whoever is outside.
   if (state.publicUrl && performance.now() > sure) {
     sure = performance.now() + 4000;
-    put('quit', t('quit.sure'));
-    setTimeout(() => put('quit', t('quit.do')), 4000);
+    const ask = (on) => { put('quit', t(on ? 'quit.sure' : 'quit')); $('quit').classList.toggle('bare', !on); $('quit').classList.toggle('danger', on); };
+    ask(true);
+    setTimeout(() => ask(false), 4000);
     return;
   }
   await ask('quit');

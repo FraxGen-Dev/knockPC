@@ -112,7 +112,7 @@ Touching the picture never clicks by accident.
 
 ## Letting other people in
 
-Open **Users and history**. There you can add a person, choose **View only** or **View and control**, see who is connected, and sign anyone out.
+Open **Manage users**. There you can add a person, choose **View only** or **View and control**, see who is connected, and sign anyone out.
 
 > **View and control** is the same as letting someone sit at your PC. Give it only to people you trust.
 
