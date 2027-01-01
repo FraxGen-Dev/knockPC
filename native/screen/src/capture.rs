@@ -51,7 +51,7 @@ impl Blit {
         // Safety: the bitmap is w x h; the screen context is released again.
         unsafe {
             let screen = GetDC(null_mut());
-            let copied = BitBlt(self.dc, 0, 0, self.w, self.h, screen, area.l, area.t, 0x40CC_0020); // SRCCOPY | CAPTUREBLT
+            let copied = BitBlt(self.dc, 0, 0, self.w, self.h, screen, area.l, area.t, 0x00CC_0020); // not CAPTUREBLT: it hides the real pointer for a moment each time, and see-through windows are in the picture without it
             ReleaseDC(null_mut(), screen);
             GdiFlush();
             copied != 0
