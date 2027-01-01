@@ -70,11 +70,11 @@ const CTRL: u32 = 0x1d; const ALT: u32 = 0x38; const SHIFT: u32 = 0x2a;
 /// The ready-made shortcut buttons; the page names them in the person's language ("sc." in web/words).
 pub fn defaults() -> Vec<Value> {
     let k = |id: &str, seq: Value| json!({ "id": id, "seq": seq });
-    vec![k("stop", json!([[1]])), k("kill", json!([[CTRL, 0x2e]])), k("mode", json!([[SHIFT, 0x0f]])), k("rewind", json!([[1], [1]])), k("detail", json!([[CTRL, 0x18]])),
+    vec![k("copy", json!([[CTRL, 0x2e]])), k("paste", json!([[CTRL, 0x2f]])), k("undo", json!([[CTRL, 0x2c]])), k("save", json!([[CTRL, 0x1f]])), k("window", json!([[ALT, 0x0f]])), k("desktop", json!([[0xe05b, 0x20]])),
+        k("stop", json!([[1]])), k("kill", json!([[CTRL, 0x2e]])), k("mode", json!([[SHIFT, 0x0f]])), k("rewind", json!([[1], [1]])), k("detail", json!([[CTRL, 0x18]])),
         json!({ "id": "continue", "enter": true }), json!({ "id": "compact", "text": "/compact", "enter": true }),
         k("paneLeft", json!([[ALT, 0xe04b]])), k("paneRight", json!([[ALT, 0xe04d]])), k("tabLeft", json!([[CTRL, 0xe049]])), k("tabRight", json!([[CTRL, 0xe051]])),
-        k("split", json!([[CTRL, SHIFT, 0x06]])), k("terminal", json!([[CTRL, 0x29]])), k("command", json!([[CTRL, SHIFT, 0x19]])), k("file", json!([[CTRL, 0x19]])), k("save", json!([[CTRL, 0x1f]])),
-        k("copy", json!([[CTRL, 0x2e]])), k("paste", json!([[CTRL, 0x2f]])), k("undo", json!([[CTRL, 0x2c]])), k("window", json!([[ALT, 0x0f]])), k("desktop", json!([[0xe05b, 0x20]]))]
+        k("split", json!([[CTRL, SHIFT, 0x06]])), k("terminal", json!([[CTRL, 0x29]])), k("command", json!([[CTRL, SHIFT, 0x19]])), k("file", json!([[CTRL, 0x19]]))]
 }
 /// A clean copy, or nothing.
 pub fn check_shortcuts(list: &Value) -> Option<Value> {
