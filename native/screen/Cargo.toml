@@ -1,0 +1,14 @@
+[package]
+name = "knock-screen"
+version = "3.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "knock_screen"
+
+[dependencies]
+
+# Tests only: an independent decoder to check our encoder against.
+[dev-dependencies]
+jpeg-decoder = { version = "0.3", default-features = false }

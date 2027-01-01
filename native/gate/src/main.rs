@@ -98,7 +98,11 @@ fn running(dir: &Path) -> Option<String> {
 fn show(url: &str) { if std::env::var_os("KNOCKPC_NO_BROWSER").is_some() { println!("{url}"); } else { os::browse(url); } }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("screen") { return knock_screen_run(); }
+    if std::env::args().nth(1).as_deref() == Some("screen") {
+        #[cfg(windows)]
+        knock_screen::run();
+        std::process::exit(1);
+    }
     if let Err(e) = start() {
         let dir = data_dir();
         let _ = fs::write(dir.join("start-error.txt"), format!("{e}\n"));
@@ -106,7 +110,6 @@ fn main() {
         std::process::exit(1);
     }
 }
-fn knock_screen_run() { std::process::exit(2) }
 /// Next to the program, unless told otherwise.
 fn data_dir() -> PathBuf { std::env::var_os("KNOCKPC_DATA").map(PathBuf::from).unwrap_or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("data"))).unwrap_or("data".into())) }
 
