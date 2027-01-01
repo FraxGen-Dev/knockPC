@@ -13,6 +13,7 @@ const stage = $('stage'), canvas = $('screen'), paint = canvas.getContext('2d', 
 let ws = null, asleep = false, started = false;
 let inside = false; // looking at the PC, rather than waiting in the lobby
 const keepInside = (on) => { try { if (on) sessionStorage.setItem('inside', '1'); else sessionStorage.removeItem('inside'); } catch { /* private mode */ } }; // going back from another page returns to where one was
+const barColor = () => { document.querySelector('meta[name=theme-color]').content = !inside && matchMedia('(prefers-color-scheme: light)').matches ? '#f4f5f6' : '#16181a'; }; // the phone's own bar around the page
 const wasInside = () => { try { return !!sessionStorage.getItem('inside'); } catch { return false; } };
 let beats = false; // whether this PC's program sends signs of life
 let heard = 0, tries = 0; // when the PC last said anything; automatic reconnections in a row
@@ -38,7 +39,7 @@ function note(message, ms = 1800) {
 
 // --- what is seen ---
 const floats = () => getComputedStyle($('bar')).position === 'absolute'; // sideways, the controls lie on the picture
-const covered = () => (floats() ? $('kbd').offsetHeight + $('deck').offsetHeight + 12 : 0);
+const covered = () => (floats() ? $('kbd').offsetHeight + $('deck').offsetHeight : 0);
 const filling = () => Math.max(fit(), (floats() ? stage.clientWidth / canvas.width : 0), (stage.clientHeight / canvas.height) * 0.96);
 const fit = () => Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
 function draw() {
@@ -574,7 +575,7 @@ function layout() {
   const own = ['name', 'words'].includes(document.activeElement?.id) && !withMouse;
   $('deck').hidden = own || watching;
   $('kbd').hidden = own || folded || watching;
-  $('combo').style.bottom = withMouse || !floats() ? '' : `${covered()}px`;
+  $('combo').style.bottom = withMouse || !floats() ? '' : `${$('bar').getBoundingClientRect().bottom - $('deck').getBoundingClientRect().top}px`;
   window.scrollTo(0, 0);
   if (started && !zoomed && !withMouse) view.s = filling();
   if (started) camera();
@@ -621,6 +622,7 @@ function lobby() {
   for (const id of ['prefs', 'note', 'stop']) $(id).hidden = true;
   $('app').hidden = true;
   $('lobby').hidden = false;
+  barColor();
   history.replaceState(null, '', '/');
 }
 function enter() {
@@ -629,6 +631,7 @@ function enter() {
   tries = 0;
   $('lobby').hidden = true;
   $('app').hidden = false;
+  barColor();
   history.replaceState(null, '', '/#go'); // loaded again, it comes back to the screen
   layout();
   connect();
