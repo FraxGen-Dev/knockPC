@@ -92,6 +92,7 @@ async function picture(data) {
     view.x = stage.clientWidth / 2 - cursor.x * view.s;
     view.y = stage.clientHeight / 2 - cursor.y * view.s;
     draw();
+    if (!prefs[seen]) guide();
   } else draw();
   say('n');
 }
@@ -105,6 +106,7 @@ function status(s) {
   else halt(t(s.why === 'permission' ? 'v.permission' : 'v.locked'), me.solo && s.why !== 'permission');
 }
 function halt(why, solo) {
+  closeTour?.(); // it starts again with the next picture
   $('why').textContent = why;
   $('solo').hidden = !solo;
   $('again').hidden = !!solo;
@@ -185,33 +187,37 @@ async function terminal() {
   const { createTerminal, tmuxActions } = await import('/terminal');
   term = createTerminal($('term'), { send: say, failedText: t('t.fail') });
   const actions = tmuxActions(say);
-  for (const [name, icon] of [['splitRight', 'split'], ['splitDown', 'splitdown'], ['nextPane', 'on'], ['zoomPane', 'wide']]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.icon = icon; b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
+  for (const [name, icon] of [['splitRight', 'split'], ['splitDown', 'splitdown'], ['nextPane', 'on'], ['zoomPane', 'wide']]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.icon = icon; b.className = 'bare'; b.title = b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
   if (!withMouse) { // languages with an input method need the phone's own keyboard here
     const b = document.createElement('button');
     let own = false;
     b.type = 'button';
     b.dataset.icon = 'phone';
     b.textContent = t('k.phone');
-    b.addEventListener('click', () => { own = !own; b.setAttribute('aria-pressed', own); if (own) toggleFn(); folded = own; $('fold').textContent = t(folded ? 'k.unfold' : 'k.fold'); term.phoneKeyboard(own); layout(); });
+    b.addEventListener('click', () => { own = !own; b.setAttribute('aria-pressed', own); if (own) toggleFn(); foldKeys(own); term.phoneKeyboard(own); });
     $('menu').append(b);
   }
   layout();
 }
-for (const [id, icon, label, run] of [
-  ['exit', 'out', 'b.exit', () => leave()], ['mfn', 'bolt', 'b.shortcuts', () => toggleFn()], ['setup', 'gear', 'settings', () => openPrefs()], ['slower', 'slow', 'b.slower', () => pace(-1)], ['faster', 'fast', 'b.faster', () => pace(1)], ['wide', 'wide', 'b.wide', () => wide()], ['screens', 'screens', 'b.screens', () => { started = false; say('s'); }],
-  ['paste', 'paste', withMouse ? 'b.pastePc' : 'b.pastePhone', async () => { let text; try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); } paste(text); }],
-]) {
+async function pasteHere() {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); }
+  paste(text);
+}
+// The slim bar of another PC, and of whoever only watches. On a phone the row above the keyboard does this.
+for (const [id, icon, label, run] of [['mfn', 'bolt', 'k.fn', () => toggleFn()], ['paste', 'paste', 'b.pasteHere', pasteHere], ['mwide', 'wide', 'b.wide', () => wide()], ['setup', 'more', 'b.more', () => openPrefs()]]) {
   const b = document.createElement('button');
   b.type = 'button';
   b.id = id;
+  b.className = 'bare';
   b.dataset.icon = icon;
   b.textContent = t(label);
   b.addEventListener('click', () => { b.blur(); run(); });
   $('menu').append(b);
 }
-$('screens').hidden = true;
-if (!withMouse && !watching) $('combo').prepend($('menu')); // whoever only watches keeps it in sight
-$('wide').hidden = !document.documentElement.requestFullscreen;
+if (!withMouse && !watching) $('combo').prepend($('menu')); // there it only holds what a terminal adds
+$('wide').hidden = $('mwide').hidden = !document.documentElement.requestFullscreen;
+$('put').addEventListener('click', () => { $('put').blur(); pasteHere(); });
 
 let level = prefs.speed ?? 5;
 const keepPref = (change) => { Object.assign(prefs, change); return post('/prefs', change).then((r) => { if (!r.ok) throw r; }).catch(() => note(t('v.saveFail'))); };
@@ -219,11 +225,9 @@ function setSpeed(to) {
   level = Math.max(1, Math.min(10, to));
   $('pSpeed').value = level;
   $('pSpeedNow').textContent = `${level} / 10`;
-  for (const [id, label] of [['slower', 'b.slower'], ['faster', 'b.faster']]) $(id).textContent = `${t(label)} ${id === 'faster' ? level : ''}`.trim(); // the value sits on the button just pressed
   clearTimeout(setSpeed.timer);
   if (level !== prefs.speed) setSpeed.timer = setTimeout(() => keepPref({ speed: level }), 500);
 }
-function pace(by) { setSpeed(level + by); note(t('v.speed', { n: level })); }
 
 // --- this person's own settings ---
 const options = (select, prefix, values, value) => { select.replaceChildren(...values.map((v) => Object.assign(document.createElement('option'), { value: v, textContent: t(`${prefix}.${v}`) }))); select.value = value; };
@@ -233,6 +237,7 @@ function fillPrefs() {
 }
 async function myDevices() {
   const list = await fetch('/devices').then((r) => r.json()).catch(() => []);
+  $('mineCount').textContent = list.length;
   $('mine').replaceChildren(...(list.length ? list.map((s) => {
     const li = document.createElement('li'), name = document.createElement('div'), b = document.createElement('button');
     name.textContent = `${s.device} · ${s.from} · ${new Date(s.born).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' })}`;
@@ -244,6 +249,17 @@ async function myDevices() {
   }) : [Object.assign(document.createElement('li'), { textContent: t('v.mine.none') })]));
 }
 function openPrefs() { keyboard.reset(); fillPrefs(); setSpeed(level); myDevices(); $('prefs').hidden = false; }
+$('more').addEventListener('click', () => { $('more').blur(); openPrefs(); });
+$('wide').addEventListener('click', () => { $('prefs').hidden = true; wide(); });
+$('screens').addEventListener('click', () => { $('prefs').hidden = true; started = false; say('s'); });
+let leaving = 0;
+$('exit').addEventListener('click', () => { // asked twice: coming back takes a password and a code
+  if (performance.now() < leaving) return leave();
+  leaving = performance.now() + 4000;
+  $('exit').textContent = t('kick.sure');
+  setTimeout(() => { $('exit').textContent = t('b.exit'); }, 4000);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('prefs').hidden) { e.stopImmediatePropagation(); $('prefs').hidden = true; } }, true);
 $('prefsDone').addEventListener('click', () => { $('prefs').hidden = true; });
 $('prefs').addEventListener('click', (e) => { if (e.target === $('prefs')) $('prefs').hidden = true; });
 choices($('pLang'), async (l) => { await keepPref({ lang: l }); location.reload(); });
@@ -310,12 +326,27 @@ function toggleFn() {
   $('bar').classList.toggle('open', on); // floats over the picture: nothing else moves
 }
 $('fn').addEventListener('click', toggleFn);
-const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? 'ABC' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? t('k.nav') : `123 · ${t('k.nav')}`; };
+const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? 'ABC' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? '↑ ↓ ← →' : '123 ↑↓'; };
 pageName();
 $('page').addEventListener('click', () => { $('kbd').classList.toggle('second'); pageName(); keyboard.reset(); });
 let folded = false;
-$('fold').textContent = t('k.fold');
-$('fold').addEventListener('click', () => { folded = !folded; $('fold').textContent = t(folded ? 'k.unfold' : 'k.fold'); keyboard.reset(); layout(); });
+for (const b of document.querySelectorAll('.bare')) b.title = b.textContent; // buttons are pictures: the name is for whoever points at one
+// The first time, a short moving tour on the real screen. Again from the settings.
+const seen = withMouse ? 'seenMouse' : 'seenTouch';
+let closeTour = null;
+async function guide() {
+  if ($('tour') || watching || term) return;
+  const { tour } = await import('/tour');
+  keyboard.reset();
+  if (!$('combo').hidden) toggleFn();
+  if (folded) foldKeys(false);
+  if (!$('stop').hidden) return; // the connection went in the meantime
+  closeTour = tour({ touch: !withMouse, done: () => { if (!prefs[seen]) keepPref({ [seen]: true }); } });
+}
+$('help').hidden = watching;
+$('help').addEventListener('click', () => { $('prefs').hidden = true; guide(); });
+function foldKeys(on) { folded = on; $('fold').setAttribute('aria-pressed', !on); $('page').disabled = on; keyboard.reset(); layout(); }
+$('fold').addEventListener('click', () => foldKeys(!folded));
 function release() { keyboard.reset(); held.clear(); down.clear(); pressed.clear(); roll = null; }
 
 // --- a real mouse and keyboard, when this page is open on another PC ---
@@ -360,7 +391,7 @@ const SCAN = { Escape: 1, Minus: 12, Equal: 13, Backspace: 14, Tab: 15, BracketL
 for (let i = 1; i <= 10; i++) SCAN[`F${i}`] = 58 + i;
 window.addEventListener('keydown', (e) => {
   const code = SCAN[e.code];
-  if (!code || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || term) return;
+  if (!code || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || $('tour') || term) return;
   e.preventDefault();
   down.add(code);
   say(`kd ${code}`);
@@ -391,15 +422,17 @@ let saved = me.shortcuts ?? [];
 let erasing = null, making = null; // erasing: the list as it will be once saved
 const mods = new Set();
 const NAMES = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win' };
+/** A picture with its name below; one this person made shows its first letters instead. */
+function tile(b, icon, label) {
+  const face = document.createElement('small');
+  if (icon) face.dataset.icon = icon; else face.textContent = [...label].slice(0, 2).join('');
+  b.replaceChildren(face, Object.assign(document.createElement('span'), { textContent: label }));
+}
 function button2(label, onTap, parent, icon, under) {
   const b = document.createElement('button');
   b.type = 'button';
   if (under === undefined) b.textContent = label;
-  else {
-    const keys = Object.assign(document.createElement('small'), { textContent: under });
-    if (icon) keys.dataset.icon = icon;
-    b.append(Object.assign(document.createElement('span'), { textContent: label }), ...(icon || under ? [keys] : []));
-  }
+  else { tile(b, icon, label); b.title = under; } // the keys themselves: for whoever points at it
   b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); onTap(); });
   parent.append(b);
 }
@@ -430,13 +463,14 @@ async function keep(next) {
   return true;
 }
 function list() {
+  const add = $('add'), edit = $('edit'); // kept: they are taken out with the rest just below
   $('list').replaceChildren();
   $('list').classList.toggle('erasing', !!erasing);
-  for (const item of erasing ?? saved) button2(erasing ? `✕ ${nameOf(item)}` : nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'), erasing ? '' : ICONS[item.id], keysOf(item));
-  $('edit').setAttribute('aria-pressed', !!erasing);
-  $('edit').dataset.icon = erasing ? 'save' : 'trash';
-  $('edit').textContent = t(erasing ? 'save' : 's.erase');
-  $('add').textContent = t(erasing ? 's.cancel' : 's.add');
+  for (const item of erasing ?? saved) button2(nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'), erasing ? 'close' : ICONS[item.id], keysOf(item));
+  edit.setAttribute('aria-pressed', !!erasing);
+  tile(edit, erasing ? 'ok' : 'trash', t(erasing ? 'save' : 's.erase'));
+  tile(add, erasing ? 'back' : 'plus', t(erasing ? 's.cancel' : 's.add'));
+  $('list').append(add, edit);
 }
 const LETTERS = [...'1234567890'].map((c) => [c, SCAN[`Digit${c}`]]).concat([...'QWERTYUIOPASDFGHJKLZXCVBNM'].map((c) => [c, SCAN[`Key${c}`]]),
   [['`', 41], ['-', 12], ['=', 13], ['[', 26], [']', 27], ['\\', 43], [';', 39], ["'", 40], [',', 51], ['.', 52], ['/', 53]],

@@ -36,7 +36,7 @@ test('TOTP matches the RFC 6238 vector and refuses reuse', () => {
 
 test('before login only the login page is served', () => withGate({}, async (gate) => {
   for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin', '/admin-script', '/devices', '/layouts', '/../data/config.json', '/data/config.json']) assert.equal((await fetch(gate.url + path)).status, 404, path);
-  assert.match(await (await fetch(gate.url)).text(), /data-t="code6"/);
+  assert.match(await (await fetch(gate.url)).text(), /data-hint="code6"/);
   assert.equal((await knock(gate, { origin: gate.url })).status, 403);
   assert.equal((await knock(gate, { origin: gate.url, cookie: 'knockpc=guess' })).status, 403);
 }));

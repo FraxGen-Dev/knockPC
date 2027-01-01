@@ -35,9 +35,8 @@ async function refresh() {
     !open && !state.opening && state.problem && t(`tu.${state.problem.code}`),
     state.unreachable && t('ab.unreachable'),
     state.lockedMinutes && t('locked', { n: state.lockedMinutes }),
-    open && (state.watching ? t('ab.watching', { n: state.watching }) : t('ab.nobody')),
-    open && (until ? t('ab.until', { t: until }) : t('ab.forever')),
-    open ? t('ab.window') : !state.opening && t('ab.before'),
+    open && state.watching && t('ab.watching', { n: state.watching }),
+    open && until && t('ab.until', { t: until }),
   ].filter(Boolean).join(' '));
   const picked = document.querySelector(`#hours input[value="${state.hours}"]`);
   if (!picked.checked) picked.checked = true;
@@ -76,8 +75,8 @@ async function language(l) {
   refresh();
 }
 const copy = async (b, text) => {
-  try { await navigator.clipboard.writeText(text); b.textContent = t('copied'); } catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Ctrl+C'; }
-  setTimeout(() => { b.textContent = t('copy'); }, 1500);
+  try { await navigator.clipboard.writeText(text); b.textContent = t('copied'); if (b.dataset.icon) b.dataset.icon = 'ok'; } catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Ctrl+C'; }
+  setTimeout(() => { b.textContent = t('copy'); if (b.dataset.icon) b.dataset.icon = 'copy'; }, 1500);
 };
 let kept = '';
 try { kept = localStorage.getItem('lang') ?? ''; } catch { /* private mode */ }

@@ -10,6 +10,8 @@ const ALLOWED = {
   layout: (v) => ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'].includes(v),
   size: (v) => ['compact', 'tkl', '101', 'full'].includes(v),
   speed: (v) => Number.isInteger(v) && v >= 1 && v <= 10,
+  seenTouch: (v) => v === true, // the first-time tour. Kept here: the address changes, so the browser forgets
+  seenMouse: (v) => v === true,
 };
 
 /** `old` holds choices from before they belonged to a person; whoever has none yet starts with them. */
