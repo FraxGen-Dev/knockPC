@@ -6,7 +6,7 @@ use serde_json::json;
 use std::{io::{BufRead, BufReader}, net::SocketAddr, process::Child, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::Duration};
 
 #[derive(Clone, Default)]
-pub struct Tunnel { own: Arc<Mutex<Option<knock_tunnel::Tunnel>>>, child: Arc<Mutex<Option<Child>>>, over: Arc<AtomicBool> }
+pub struct Tunnel { own: Arc<Mutex<Option<knock_tunnel::Tunnel>>>, child: Arc<Mutex<Option<Child>>>, over: Arc<AtomicBool>, again: Arc<AtomicBool> } // again: made by itself after one that worked was lost
 impl Tunnel {
     pub fn stop(self) {
         self.over.store(true, SeqCst);
@@ -27,8 +27,13 @@ fn address(line: &str) -> Option<String> {
 /// Returns at once; called with the state locked, so everything happens on another thread.
 pub fn open(app: Arc<App>, at: SocketAddr) -> Tunnel {
     let all = Tunnel::default();
-    let me = all.clone();
+    begin(app, at, all.clone(), Duration::ZERO);
+    all
+}
+fn begin(app: Arc<App>, at: SocketAddr, me: Tunnel, pause: Duration) {
     crate::small(move || {
+        std::thread::sleep(pause);
+        if me.over.load(SeqCst) { return; } // turned off in the meantime
         let (t, a, named) = (me.clone(), app.clone(), AtomicBool::new(false));
         let made = knock_tunnel::open(at, move |event| {
             if t.over.load(SeqCst) { return; }
@@ -36,32 +41,48 @@ pub fn open(app: Arc<App>, at: SocketAddr) -> Tunnel {
                 Event::Url(url) => { named.store(true, SeqCst); found(&a, &t.over, url); }
                 Event::Lost => a.state().unreachable = true,
                 Event::Back => a.state().unreachable = false,
-                Event::Ended { .. } if !named.load(SeqCst) && os::cloudflared().is_some() => other(a.clone(), format!("http://{at}"), t.child.clone(), t.over.clone()),
+                Event::Ended { .. } if !named.load(SeqCst) && os::cloudflared().is_some() => other(a.clone(), format!("http://{at}"), t.clone()),
                 // On another thread: closing waits for this one.
-                Event::Ended { code, text } => { let (a, o) = (a.clone(), t.over.clone()); crate::small(move || end(&a, &o, code, text)); }
+                Event::Ended { code, text } => { let (a, t) = (a.clone(), t.clone()); crate::small(move || end(&a, &t, code, text)); }
             }
         });
         *me.own.lock().unwrap() = Some(made);
         if me.over.load(SeqCst) { let own = me.own.lock().unwrap().take(); drop(own); }
     });
-    all
 }
 fn found(app: &App, over: &AtomicBool, url: String) {
     let mut s = app.state();
     if !over.load(SeqCst) { s.public = Some(url); drop(s); app.log("open", json!({})); }
 }
-/// The problem is told only if this is still the tunnel in use.
-fn end(app: &App, over: &AtomicBool, code: &str, text: String) {
-    if over.swap(true, SeqCst) { return; }
+/// The problem is told only if this is still the tunnel in use. After a long sleep or outage Cloudflare no longer knows
+/// the old address. Remote access was left on, so it goes on with a new one until it is turned off or its time is up.
+fn end(app: &Arc<App>, t: &Tunnel, code: &str, text: String) {
+    if t.over.swap(true, SeqCst) { return; }
     let why = json!({ "code": code, "text": text });
-    app.close_tunnel();
-    app.state().problem = why.clone();
-    app.log("tunnel.bad", why);
+    let mut s = app.state();
+    if !s.tunnel.as_ref().is_some_and(|now| Arc::ptr_eq(&now.over, &t.over)) { return; } // turned off this very moment
+    let (worked, again) = (s.public.is_some(), t.again.load(SeqCst));
+    let Some(at) = (worked || again).then(|| s.at.parse().ok()).flatten() else {
+        drop(s);
+        app.close_tunnel();
+        app.state().problem = why.clone();
+        return app.log("tunnel.bad", why);
+    };
+    let next = Tunnel::default();
+    next.again.store(true, SeqCst);
+    let old = s.tunnel.replace(next.clone());
+    (s.public, s.unreachable) = (None, false);
+    s.sessions.end_where(|_, _| true); // they belong to the old address
+    drop(s);
+    if worked { app.log("tunnel.bad", why); }
+    if let Some(o) = old { o.stop(); }
+    begin(app.clone(), at, next, if worked { Duration::ZERO } else { Duration::from_secs(60) });
 }
 /// The same through cloudflared.
-fn other(app: Arc<App>, target: String, c: Arc<Mutex<Option<Child>>>, o: Arc<AtomicBool>) {
+fn other(app: Arc<App>, target: String, t: Tunnel) {
     crate::small(move || {
-        let end = |code: &str, text: String| end(&app, &o, code, text);
+        let (c, o) = (t.child.clone(), t.over.clone());
+        let end = |code: &str, text: String| end(&app, &t, code, text);
         let mut made = match os::spawn_tunnel(&target, &app.dir) { Ok(m) => m, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return end("missing", String::new()), Err(e) => return end("stopped", e.to_string()) };
         let Some(said) = made.stderr.take() else { return end("stopped", String::new()) };
         *c.lock().unwrap() = Some(made);
