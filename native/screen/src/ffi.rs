@@ -99,6 +99,8 @@ extern "system" {
     pub fn GetKeyState(key: i32) -> i16;
     pub fn GetWindowThreadProcessId(window: Handle, pid: *mut u32) -> u32;
     pub fn GetKeyboardLayout(thread: u32) -> Handle;
+    pub fn GetKeyboardLayoutList(room: i32, list: *mut Handle) -> i32;
+    pub fn SystemParametersInfoW(what: u32, n: u32, out: *mut Handle, how: u32) -> i32;
     pub fn MapVirtualKeyExW(code: u32, how: u32, layout: Handle) -> u32;
     pub fn SendMessageTimeoutW(window: Handle, msg: u32, wp: usize, lp: isize, flags: u32, ms: u32, result: *mut usize) -> isize;
     pub fn SendInput(count: u32, list: *const INPUT, size: i32) -> u32;

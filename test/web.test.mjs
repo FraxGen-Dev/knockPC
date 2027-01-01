@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { LANGS } from '../server/prefs.mjs';
 import { DEFAULTS } from '../server/shortcuts.mjs';
-import { face, keyboard, translate } from '../web/layouts.js';
+import { face, keyboard, layoutsFor, pickLayout, translate } from '../web/layouts.js';
 
 const web = new URL('../web/', import.meta.url), read = (f) => readFileSync(new URL(f, web), 'utf8');
 const words = Object.fromEntries(await Promise.all(LANGS.map(async (l) => [l, (await import(`../web/words/${l}.js`)).default])));
@@ -73,4 +73,15 @@ test('each language sees its own signs while its input is on', () => {
   assert.equal(row('ru', '/\\', false), '.\\');
   const kana = keyboard('jpk', 'full').main.flat().filter((x) => x.letter).flatMap((x) => [x.letter, x.letterShift]).filter((c) => /[ぁ-ん]/.test(c ?? ''));
   assert.equal(new Set(kana).size, 45 + 1 + 9, 'all kana, を and the small ones');
+});
+test('only keyboards the PC can type are offered, and one of them is picked', () => {
+  assert.equal(layoutsFor(undefined).length, 6); // a PC that does not say
+  assert.deepEqual(layoutsFor(['ko']), ['kr']);
+  assert.deepEqual(layoutsFor(['ko', 'en']), ['kr', 'us']);
+  assert.deepEqual(layoutsFor(['ja']), ['jp', 'jpk']);
+  assert.deepEqual(layoutsFor(['other', 'en']), ['us']);
+  assert.equal(pickLayout(['ko', 'en'], undefined, 'ko'), 'kr');
+  assert.equal(pickLayout(['ko', 'en'], 'us', 'ko'), 'us'); // chosen
+  assert.equal(pickLayout(['ko', 'en'], 'ru', 'ja'), 'kr'); // neither can be typed: the PC's default
+  assert.equal(pickLayout([], 'ru', 'ko'), 'ru');
 });

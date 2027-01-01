@@ -2,7 +2,7 @@
 import { choices, guess, speak, t } from '/i18n';
 import { createStay } from '/idle';
 import { createKeyboard, createTyping } from '/keyboard';
-import { ownLayout } from '/layouts';
+import { layoutsFor, pickLayout } from '/layouts';
 
 const $ = (id) => document.getElementById(id);
 const me = await fetch('/me').then((r) => r.json()).catch(() => ({}));
@@ -108,6 +108,12 @@ function status(s) {
   $('power').textContent = t('v.battery', { n: s.battery });
   $('screens').hidden = s.screens < 2;
   if (s.kind === 'terminal') { terminal(); term?.resize(); } // a new connection does not know the size yet
+  if (`${s.langs ?? ''}` !== `${pcLangs}`) { // what the PC can type decides which keyboards there are
+    const before = myLayout();
+    pcLangs = s.langs ?? [];
+    if (myLayout() !== before) { keyboard.reset(); look(); }
+    if (!$('prefs').hidden) fillPrefs();
+  }
   keyboard.state(s);
   if (s.usable) $('stop').hidden = true;
   else halt(t(s.why === 'permission' ? 'v.permission' : 'v.locked'), me.solo && s.why !== 'permission');
@@ -182,7 +188,9 @@ const keyboard = createKeyboard($('kbd'), (line) => say(line));
 const switcher = me.system === 'mac' ? ['v21'] : [57435, 57]; // how this system changes its input language
 keyboard.state({ hangul: false, switcher });
 const ownKeys = () => prefs.keys === 'phone' && !withMouse && !watching;
-const look = () => { document.body.classList.toggle('ownkeys', ownKeys()); keyboard.draw(prefs.layout ?? ownLayout[prefs.lang ?? guess()], ownKeys() ? 'phone' : prefs.size ?? 'full'); };
+let pcLangs = []; // languages the PC can type, once it has said so
+const myLayout = () => pickLayout(pcLangs, prefs.layout, prefs.lang ?? guess());
+const look = () => { document.body.classList.toggle('ownkeys', ownKeys()); keyboard.draw(myLayout(), ownKeys() ? 'phone' : prefs.size ?? 'full'); };
 look();
 typing = createTyping($('typed'), { out, text: (text) => { keyboard.spend(); send64('t', text, out); }, chord: (c) => keyboard.chord(c) });
 // Pressing the mouse, a key or the picture must not put the phone's keyboard away.
@@ -245,8 +253,10 @@ function setSpeed(to) {
 const options = (select, prefix, values, value) => { select.replaceChildren(...values.map((v) => Object.assign(document.createElement('option'), { value: v, textContent: t(`${prefix}.${v}`) }))); select.value = value; };
 function fillPrefs() {
   options($('pKeys'), 'ky', ['pc', 'phone'], prefs.keys ?? 'pc');
-  for (const id of ['pLayout', 'pSize']) $(id).parentElement.hidden = prefs.keys === 'phone';
-  options($('pLayout'), 'ly', ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'], prefs.layout ?? ownLayout[prefs.lang ?? guess()]);
+  const can = layoutsFor(pcLangs);
+  $('pSize').parentElement.hidden = prefs.keys === 'phone';
+  $('pLayout').parentElement.hidden = prefs.keys === 'phone' || can.length < 2; // nothing to choose
+  options($('pLayout'), 'ly', can, myLayout());
   options($('pSize'), 'sz', ['compact', 'tkl', '101', 'full'], prefs.size ?? 'full');
 }
 async function myDevices() {

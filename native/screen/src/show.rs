@@ -148,6 +148,36 @@ fn layout_keys() -> &'static str {
     }
 }
 
+/// The languages this PC can type, as a JSON list, its default one first. Those without a keyboard of ours are "other".
+fn languages() -> String {
+    let mut list: [Handle; 65] = [null_mut(); 65];
+    // Safety: both write no more than the room given; the first place is for the default.
+    let n = unsafe {
+        SystemParametersInfoW(0x59, 0, &mut list[0], 0);
+        GetKeyboardLayoutList(64, &mut list[1])
+    };
+    language_list(list[..=n.clamp(0, 64) as usize].iter().map(|&h| h as usize))
+}
+
+/// The low ten bits of an input locale are its language, whatever the region.
+fn language_list(locales: impl Iterator<Item = usize>) -> String {
+    let mut found: Vec<&str> = vec![];
+    for id in locales.filter(|&l| l != 0) {
+        let name = match id & 0x3ff {
+            0x04 => "zh",
+            0x09 => "en",
+            0x11 => "ja",
+            0x12 => "ko",
+            0x19 => "ru",
+            _ => "other",
+        };
+        if !found.contains(&name) {
+            found.push(name);
+        }
+    }
+    format!("[{}]", found.iter().map(|l| format!("\"{l}\"")).collect::<Vec<_>>().join(","))
+}
+
 fn power() -> POWER {
     let mut p = POWER::default();
     // Safety: fills the struct.
@@ -348,12 +378,14 @@ fn show(shared: &Shared) -> ! {
     let mut shown = RECT::default();
     let mut blit: Option<Blit> = None;
     let mut battery = power();
+    let mut langs = languages();
 
     loop {
         let start = now();
         let reachable = desktop_reachable();
         if start - checked_at > 1000 {
             checked_at = start;
+            langs = languages();
             // Keep the PC and its display awake while someone watches.
             // Safety: flags only.
             unsafe { SetThreadExecutionState(3) };
@@ -380,7 +412,7 @@ fn show(shared: &Shared) -> ! {
         }
         let usable = reachable && monitors > 0;
         let status = format!(
-            "{{\"kind\":\"screen\",\"keys\":\"{keys}\",\"caps\":{caps},\"usable\":{usable},\"plugged\":{},\"battery\":{},\"hangul\":{hangul_on},\"screens\":{monitors}}}",
+            "{{\"kind\":\"screen\",\"keys\":\"{keys}\",\"caps\":{caps},\"usable\":{usable},\"plugged\":{},\"battery\":{},\"hangul\":{hangul_on},\"langs\":{langs},\"screens\":{monitors}}}",
             battery.ac == 1,
             if battery.pct > 100 { -1 } else { battery.pct as i32 },
         );
@@ -501,5 +533,25 @@ fn show(shared: &Shared) -> ! {
                 shared.wait(left);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn languages_once_each_default_first() {
+        // Korean default; English (US and UK), Korean again, an input method of its own number, German
+        assert_eq!(language_list([0x0412_0412, 0x0409_0409, 0x0809_0809, 0x0412_0412, 0xe020_0804, 0x0407_0407].into_iter()), r#"["ko","en","zh","other"]"#);
+        assert_eq!(language_list([0, 0x0411_0411].into_iter()), r#"["ja"]"#);
+        assert_eq!(language_list([0].into_iter()), "[]");
+    }
+
+    #[test]
+    fn this_pc_names_at_least_one_language() {
+        let l = languages();
+        println!("{l}");
+        assert!(l.len() > 2, "{l}");
     }
 }

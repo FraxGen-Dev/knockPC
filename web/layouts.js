@@ -103,3 +103,10 @@ export function face({ label, code, shift: sign, letter, letterShift }, { shift,
   };
 }
 export const ownLayout = { ko: 'kr', en: 'us', ja: 'jp', zh: 'cn', ru: 'ru' };
+/** The keyboards worth offering on a PC that types these languages. A PC that does not say gets them all. */
+export function layoutsFor(langs) {
+  if (!langs?.length) return ['us', 'kr', 'jp', 'jpk', 'cn', 'ru'];
+  return [...new Set(langs.flatMap((l) => (l === 'ja' ? ['jp', 'jpk'] : [ownLayout[l] ?? 'us'])))];
+}
+/** The one to draw: what the person chose, else that of their language, else the PC's first; never one the PC cannot type. */
+export const pickLayout = (langs, chosen, lang) => { const can = layoutsFor(langs); return [chosen, ownLayout[lang]].find((l) => can.includes(l)) ?? can[0]; };
