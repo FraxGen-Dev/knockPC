@@ -2,11 +2,12 @@
 // Which keys there are is in layouts.js.
 // Kept under the finger it goes down for real, repeats like a PC keyboard, and comes up with the finger.
 // Ctrl, Alt, Shift and Win go down the moment they are touched. A short tap leaves one down for the next key or click,
-// except Win: it comes up with the finger, so a tap opens Start as on a real keyboard.
+// except Win: it comes up with the finger, so a tap opens Start as on a real keyboard. Two quick taps on the same key
+// keep it down; any press after that, on either side of the keyboard, lets it go. Hammering never leaves one down.
 import { face, keyboard, translate } from '/layouts';
 
 const MODS = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win', 54: 'Shift', 57373: 'Ctrl', 57400: 'Alt', 57436: 'Win' };
-const TAP = 300, HOLD = 420, REPEAT = 45; // milliseconds
+const TAP = 300, QUICK = 400, HOLD = 420, REPEAT = 45; // milliseconds
 export function createKeyboard(root, say) {
   const keys = new Map(); // element -> { code, label }
   const bubble = document.createElement('div');
@@ -60,6 +61,7 @@ export function createKeyboard(root, say) {
   const fingers = new Map(); // pointer -> { key, timer, code } or { mod, el, since, used }
   const latched = new Map(); // modifier left down by a tap -> 'once' | 'lock'
   const isDown = new Set(); // modifiers down on the PC because of this keyboard
+  let series = { name: '', code: 0, at: 0, n: 0 }; // quick presses of one modifier in a row, left and right together
   const touching = (m) => [...fingers.values()].some((f) => f.mod === m);
   const paint = () => {
     for (const [el, { code }] of keys) if (MODS[code]) {
@@ -73,6 +75,7 @@ export function createKeyboard(root, say) {
   const modUp = (m) => { latched.delete(m); if (isDown.delete(m)) say(`ku ${m}`); };
   /** A key or click went in: fingers resting on a modifier were holding it, and one-time ones come up. */
   function spend() {
+    series.n = 0;
     for (const f of fingers.values()) if (f.mod) f.used = true;
     for (const [m, how] of latched) if (how === 'once' && !touching(m)) modUp(m);
     paint();
@@ -130,10 +133,18 @@ export function createKeyboard(root, say) {
     root.setPointerCapture(e.pointerId);
     navigator.vibrate?.(6);
     const { code } = keys.get(el);
-    if (MODS[code]) { el.classList.add('on'); fingers.set(e.pointerId, { mod: code, el, since: performance.now(), used: false }); modDown(code); return paint(); }
+    if (MODS[code]) {
+      // Left and right at the same time: both are only held, neither stays down.
+      const both = [...fingers.values()].filter((f) => f.mod && MODS[f.mod] === MODS[code]);
+      for (const f of both) f.used = true;
+      el.classList.add('on');
+      fingers.set(e.pointerId, { mod: code, el, since: performance.now(), used: both.length > 0, touch: e.pointerType === 'touch' });
+      modDown(code);
+      return paint();
+    }
     // Fast two-thumb typing: the earlier key goes in first even if its finger lifts later.
     for (const [id, f] of fingers) if (!f.mod) { finish(f, true); fingers.delete(id); }
-    const f = { key: null, timer: 0, code: 0 };
+    const f = { key: null, timer: 0, code: 0, touch: e.pointerType === 'touch' };
     fingers.set(e.pointerId, f);
     aim(f, el, e.pointerType);
   });
@@ -149,15 +160,27 @@ export function createKeyboard(root, say) {
     fingers.delete(e.pointerId);
     if (!f.mod) return finish(f, e.type === 'pointerup');
     f.el.classList.remove('on');
-    if (touching(f.mod)) return;
-    const now = latched.get(f.mod), tap = e.type === 'pointerup' && !f.used && performance.now() - f.since < TAP;
-    if (!tap || now === 'lock' || MODS[f.mod] === 'Win') modUp(f.mod);
-    else latched.set(f.mod, now ? 'lock' : 'once');
+    const name = MODS[f.mod], now = performance.now(), row = series.name === name && series.n && now - series.at < QUICK;
+    const again = row && series.code === f.mod, n = row ? series.n + 1 : 1;
+    series = { name, code: f.mod, at: now, n };
+    const same = Object.keys(MODS).map(Number).filter((m) => MODS[m] === name), stays = same.some((m) => latched.has(m));
+    const tap = e.type === 'pointerup' && !f.used && now - f.since < TAP && name !== 'Win';
+    if (tap && n === 2 && again && latched.get(f.mod) === 'once') latched.set(f.mod, 'lock');
+    else if (tap && n < 3 && !stays) latched.set(f.mod, 'once');
+    else for (const m of same) { latched.delete(m); if (!touching(m)) modUp(m); }
     paint();
   };
   root.addEventListener('pointerup', up);
   root.addEventListener('pointercancel', up);
   root.addEventListener('lostpointercapture', (e) => { if (fingers.has(e.pointerId)) up(e); });
+  // A phone can lose the end of a touch when many fingers land at once. No finger on the glass: nothing is held.
+  // Looked at a moment later, so that the ordinary end of the same touch always comes first.
+  const lifted = (e) => {
+    if (e.touches.length) return;
+    const left = [...fingers].filter(([, f]) => f.touch);
+    if (left.length) setTimeout(() => { for (const [id, f] of left) if (fingers.get(id) === f) up({ pointerId: id, type: 'pointercancel' }); }, 60);
+  };
+  for (const t of ['touchend', 'touchcancel']) addEventListener(t, lifted, { capture: true, passive: true });
   return {
     spend,
     reset() {
