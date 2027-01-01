@@ -3,7 +3,7 @@ import { dress, t, told } from '/i18n';
 
 const HTML = `<form class="one"><h1></h1><p class="about"></p>
 <label for="user" data-t="user"></label><input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
-<label for="password" data-t="password"></label><div class="peek"><input id="password" type="password" autocomplete="new-password" maxlength="256" aria-describedby="hint" required><button type="button" id="peek" aria-pressed="false" data-t="show"></button></div><p class="hint" id="hint"></p>
+<label for="password" data-t="password"></label><div class="peek"><input id="password" type="password" autocomplete="new-password" maxlength="256" aria-describedby="hint" required><button type="button" class="bare" id="peek" data-icon="eye" aria-pressed="false" data-t="show"></button></div><p class="hint" id="hint"></p>
 <label for="again" data-t="again"></label><input id="again" type="password" autocomplete="new-password" maxlength="256" aria-describedby="same" required><p class="hint" id="same"></p>
 <fieldset id="rights"><legend data-t="rights"></legend><label><input type="radio" name="access" value="view" checked><span data-t="r.view"></span></label><label><input type="radio" name="access" value="control"><span data-t="r.control"></span></label></fieldset>
 <details><summary data-t="more"></summary><label for="own" data-t="ownKey"></label><input id="own" autocomplete="off" spellcheck="false"></details>
@@ -20,7 +20,7 @@ export function openAccount(root, { kind, user = '', ask, step = () => {}, done,
   const go = (n) => { error.textContent = ''; one.hidden = n !== 1; two.hidden = n !== 2; step(n); (n === 2 ? $('code') : $(kind === 'renew' ? 'password' : 'user')).focus(); };
   const send = async (action, body) => { const r = await ask(action, body).catch(() => ({ error: 'server' })); error.textContent = r.error ? told(r.error) : ''; return r; };
   one.querySelector('h1').textContent = t(`ac.${kind}`);
-  one.querySelector('.about').textContent = t(`ac.${kind}.about`);
+  one.querySelector('.about').textContent = ['root', 'renew'].includes(kind) ? '' : t(`ac.${kind}.about`);
   $('user').value = user;
   $('user').readOnly = kind === 'renew';
   $('rights').hidden = kind !== 'add';

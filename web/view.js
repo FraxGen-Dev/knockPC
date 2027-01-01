@@ -185,7 +185,7 @@ async function terminal() {
   const { createTerminal, tmuxActions } = await import('/terminal');
   term = createTerminal($('term'), { send: say, failedText: t('t.fail') });
   const actions = tmuxActions(say);
-  for (const [name, icon] of [['splitRight', 'split'], ['splitDown', 'splitdown'], ['nextPane', 'on'], ['zoomPane', 'wide']]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.icon = icon; b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
+  for (const [name, icon] of [['splitRight', 'split'], ['splitDown', 'splitdown'], ['nextPane', 'on'], ['zoomPane', 'wide']]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.icon = icon; b.className = 'bare'; b.title = b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
   if (!withMouse) { // languages with an input method need the phone's own keyboard here
     const b = document.createElement('button');
     let own = false;
@@ -207,6 +207,7 @@ for (const [id, icon, label, run] of [['mfn', 'bolt', 'k.fn', () => toggleFn()],
   const b = document.createElement('button');
   b.type = 'button';
   b.id = id;
+  b.className = 'bare';
   b.dataset.icon = icon;
   b.textContent = t(label);
   b.addEventListener('click', () => { b.blur(); run(); });
@@ -327,6 +328,14 @@ const pageName = () => { const size = prefs.size ?? 'full'; $('page').textConten
 pageName();
 $('page').addEventListener('click', () => { $('kbd').classList.toggle('second'); pageName(); keyboard.reset(); });
 let folded = false;
+// Buttons are pictures. Their names show once, the first time on this device, and after that only to whoever points at one.
+for (const b of document.querySelectorAll('.bare')) b.title = b.textContent;
+try {
+  if (!localStorage.getItem('known')) {
+    document.body.classList.add('learn');
+    setTimeout(() => { document.body.classList.remove('learn'); try { localStorage.setItem('known', '1'); } catch { /* private mode */ } }, 8000);
+  }
+} catch { /* private mode */ }
 function foldKeys(on) { folded = on; $('fold').setAttribute('aria-pressed', !on); $('page').disabled = on; keyboard.reset(); layout(); }
 $('fold').addEventListener('click', () => foldKeys(!folded));
 function release() { keyboard.reset(); held.clear(); down.clear(); pressed.clear(); roll = null; }
@@ -404,15 +413,17 @@ let saved = me.shortcuts ?? [];
 let erasing = null, making = null; // erasing: the list as it will be once saved
 const mods = new Set();
 const NAMES = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win' };
+/** A picture with its name below; one this person made shows its first letters instead. */
+function tile(b, icon, label) {
+  const face = document.createElement('small');
+  if (icon) face.dataset.icon = icon; else face.textContent = [...label].slice(0, 2).join('');
+  b.replaceChildren(face, Object.assign(document.createElement('span'), { textContent: label }));
+}
 function button2(label, onTap, parent, icon, under) {
   const b = document.createElement('button');
   b.type = 'button';
   if (under === undefined) b.textContent = label;
-  else {
-    const keys = Object.assign(document.createElement('small'), { textContent: under });
-    if (icon) keys.dataset.icon = icon;
-    b.append(Object.assign(document.createElement('span'), { textContent: label }), ...(icon || under ? [keys] : []));
-  }
+  else { tile(b, icon, label); b.title = under; } // the keys themselves: for whoever points at it
   b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); onTap(); });
   parent.append(b);
 }
@@ -443,13 +454,14 @@ async function keep(next) {
   return true;
 }
 function list() {
+  const add = $('add'), edit = $('edit'); // kept: they are taken out with the rest just below
   $('list').replaceChildren();
   $('list').classList.toggle('erasing', !!erasing);
-  for (const item of erasing ?? saved) button2(erasing ? `✕ ${nameOf(item)}` : nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'), erasing ? '' : ICONS[item.id], keysOf(item));
-  $('edit').setAttribute('aria-pressed', !!erasing);
-  $('edit').dataset.icon = erasing ? 'save' : 'trash';
-  $('edit').textContent = t(erasing ? 'save' : 's.erase');
-  $('add').textContent = t(erasing ? 's.cancel' : 's.add');
+  for (const item of erasing ?? saved) button2(nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'), erasing ? 'close' : ICONS[item.id], keysOf(item));
+  edit.setAttribute('aria-pressed', !!erasing);
+  tile(edit, erasing ? 'ok' : 'trash', t(erasing ? 'save' : 's.erase'));
+  tile(add, erasing ? 'back' : 'plus', t(erasing ? 's.cancel' : 's.add'));
+  $('list').append(add, edit);
 }
 const LETTERS = [...'1234567890'].map((c) => [c, SCAN[`Digit${c}`]]).concat([...'QWERTYUIOPASDFGHJKLZXCVBNM'].map((c) => [c, SCAN[`Key${c}`]]),
   [['`', 41], ['-', 12], ['=', 13], ['[', 26], [']', 27], ['\\', 43], [';', 39], ["'", 40], [',', 51], ['.', 52], ['/', 53]],
