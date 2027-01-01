@@ -20,7 +20,7 @@ test('messages survive any split', () => {
   }
 });
 
-test('the real helper reports and sends a whole picture, then exits', async () => {
+test('the real helper reports and sends a whole picture, then exits', { skip: process.platform !== 'win32' }, async () => {
   await platform.prepare();
   const child = platform.startHelper();
   const t = Date.now();

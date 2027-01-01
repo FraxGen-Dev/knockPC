@@ -29,7 +29,7 @@ test('a tunnel that stops, hangs or is missing says why', async () => {
 test('strangers are told apart from the owner and the system', () => {
   assert.deepEqual(strangers('x\r\nD:AI(A;OICIID;0x1301bf;;;BU)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;S-1-5-21-1)(D;;FA;;;WD)', 'S-1-5-21-1'), ['BU']);
 });
-test('a folder open to everyone here is closed, in a path with spaces and Hangul', async () => {
+test('a folder open to everyone here is closed, in a path with spaces and Hangul', { skip: process.platform !== 'win32' }, async () => {
   const base = mkdtempSync(join(tmpdir(), 'rg '));
   const folder = join(base, '한글 폴더');
   mkdirSync(join(folder, 'inner'), { recursive: true });
