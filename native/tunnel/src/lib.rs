@@ -24,11 +24,11 @@ use tokio::time::{timeout, Instant};
 /// Who we say we are. This is deliberately not a cloudflared version.
 pub(crate) const AGENT: &str = concat!("knockpc-", env!("CARGO_PKG_VERSION"));
 
-/// How long the first opening may take, and how long a lost tunnel is retried before giving up.
+/// How long the first opening may take. A tunnel lost later is retried until it is turned off: whoever is away
+/// cannot turn it on again, and the internet at home comes back, or the PC wakes up, sooner or later.
 const OPEN_LIMIT: Duration = Duration::from_secs(60);
 /// An address usually comes within five seconds. One request that hangs is dropped and asked again.
 const ASK_LIMIT: Duration = Duration::from_secs(15);
-const LOST_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -135,12 +135,10 @@ async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Re
         },
     };
     let (mut named, mut up, mut refusals, mut retries, mut turn) = (false, false, 0, 0u32, 0usize);
-    let mut lost_since = opened;
     let mut why = String::new();
     loop {
-        let limit = if named { lost_since + LOST_LIMIT } else { opened + OPEN_LIMIT };
-        if Instant::now() >= limit {
-            return Some(if named { ("stopped", why) } else { ("slow", why) });
+        if !named && Instant::now() >= opened + OPEN_LIMIT {
+            return Some(("slow", why));
         }
         let addresses = tokio::select! {
             _ = stopped(&mut stop) => return None,
@@ -177,7 +175,7 @@ async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Re
             why = "the edge addresses could not be looked up".into();
         }
         if was_up {
-            (up, refusals, retries, lost_since) = (false, 0, 0, Instant::now());
+            (up, refusals, retries) = (false, 0, 0);
             events(Event::Lost);
         }
         // 0.5 s, 1, 2, ... up to 32 s.

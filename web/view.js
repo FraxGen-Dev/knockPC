@@ -12,6 +12,8 @@ const watching = me.access === 'view'; // may look, not touch; the PC enforces i
 const stage = $('stage'), canvas = $('screen'), paint = canvas.getContext('2d', { alpha: false });
 let ws = null, asleep = false, started = false;
 let inside = false; // looking at the PC, rather than waiting in the lobby
+const keepInside = (on) => { try { if (on) sessionStorage.setItem('inside', '1'); else sessionStorage.removeItem('inside'); } catch { /* private mode */ } }; // going back from another page returns to where one was
+const wasInside = () => { try { return !!sessionStorage.getItem('inside'); } catch { return false; } };
 let beats = false; // whether this PC's program sends signs of life
 let heard = 0, tries = 0; // when the PC last said anything; automatic reconnections in a row
 let view = { x: 0, y: 0, s: 0 };
@@ -606,6 +608,7 @@ document.addEventListener('visibilitychange', () => {
 /** The waiting room: signed in, but not connected to the PC's screen. Coming back takes one press. */
 function lobby() {
   inside = false;
+  keepInside(false);
   asleep = false;
   closeTour?.();
   for (const b of [...held]) button(b, false);
@@ -622,6 +625,7 @@ function lobby() {
 }
 function enter() {
   inside = true;
+  keepInside(true);
   tries = 0;
   $('lobby').hidden = true;
   $('app').hidden = false;
@@ -638,4 +642,5 @@ $('solo').addEventListener('click', () => location.assign('/solo'));
 $('lobbyAdmin').hidden = me.role !== 'root';
 $('lobbyGo').addEventListener('click', enter);
 $('lobbyOut').addEventListener('click', () => { $('lobbyOut').disabled = true; leave(); });
-if (location.hash === '#go') enter(); else lobby(); // asked for the screen itself, as from the management page
+window.addEventListener('pageshow', (e) => { if (e.persisted && inside) { tries = 0; connect(); } }); // taken out of the browser's memory: its connection is long gone
+if (location.hash === '#go' || wasInside()) enter(); else lobby(); // asked for the screen itself, as from the management page

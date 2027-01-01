@@ -28,4 +28,4 @@ $('form').addEventListener('submit', async (e) => {
 });
 $('go').disabled = false;
 $('peek').addEventListener('click', () => { const on = $('password').type === 'password'; $('password').type = on ? 'text' : 'password'; $('peek').dataset.t = on ? 'hide' : 'show'; $('peek').textContent = t($('peek').dataset.t); $('peek').setAttribute('aria-pressed', on); });
-try { if (sessionStorage.getItem('why')) $('error').textContent = t('signedOut'); sessionStorage.removeItem('why'); } catch { /* private mode */ }
+try { if (sessionStorage.getItem('why')) $('error').textContent = t('signedOut'); sessionStorage.removeItem('why'); sessionStorage.removeItem('inside'); } catch { /* private mode */ }
