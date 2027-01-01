@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#05070a"><title>KnockPC</title><link rel="stylesheet" href="/style"></head>
+<body><main class="card"><header class="brand"><strong>KnockPC</strong><select id="lang" data-label="language"></select></header><h1 data-t="login"></h1>
+<form id="form" method="post"><label for="user" data-t="user"></label><input id="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+<label for="password" data-t="password"></label><div class="peek"><input id="password" type="password" autocomplete="current-password" required><button type="button" id="peek" aria-pressed="false" data-t="show"></button></div>
+<label for="code" data-t="code6"></label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required>
+<button class="main" id="go" data-t="login" disabled></button><div class="error" id="error" role="alert"></div></form></main>
+<script type="module" src="/login-script"></script></body></html>

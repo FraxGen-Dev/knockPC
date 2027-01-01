@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#05070a"><title>KnockPC</title><link rel="stylesheet" href="/style"></head>
+<body class="desk"><div id="note" role="status" hidden></div><div id="app"><div id="stage"><div id="term" hidden></div><canvas id="screen" width="1920" height="1080"></canvas>
+<svg id="cursor" viewBox="0 0 16 22" width="26" height="36" aria-hidden="true" hidden><path d="M1 1v17l4.4-4 2.8 6.6 2.8-1.2-2.8-6.4H14z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
+<div id="power" hidden></div>
+<div id="stop" hidden><p id="why"></p><button id="again" class="main" data-t="v.again"></button><button id="solo" data-t="v.solo"></button></div></div>
+<div id="bar"><div id="menu"></div>
+<div id="combo" hidden><div id="mods" role="group" data-label="s.mods"><button type="button" data-code="29">Ctrl</button><button type="button" data-code="56">Alt</button><button type="button" data-code="42">Shift</button><button type="button" data-code="57435">Win</button></div>
+<div id="list"></div><div id="letters" hidden></div>
+<form id="make" hidden><input id="name" maxlength="20" data-hint="s.name" data-label="s.name" autocomplete="off"><input id="words" maxlength="500" data-hint="s.text" data-label="s.text" autocomplete="off"><p id="chosen"></p><div class="row"><button type="button" id="cancel" data-t="s.cancel"></button><button data-t="save"></button></div></form>
+<div id="tools"><button type="button" id="add"></button><button type="button" id="edit" aria-pressed="false"></button></div></div>
+<div id="deck"><div id="mouse"><button type="button" id="left" data-t="m.left"></button><div id="wheel" role="slider" data-label="m.wheel.label" aria-valuenow="0"><i></i><b data-t="m.wheel"></b><i></i></div><button type="button" id="right" data-t="m.right"></button></div>
+<div id="kbtop"><button type="button" id="fn" aria-pressed="false" data-t="k.fn"></button><button type="button" id="page"></button><button type="button" id="fold" aria-pressed="false"></button></div></div>
+<div id="kbd"></div></div></div>
+<section id="prefs" role="dialog" data-label="settings" hidden><div class="sheet"><div class="head"><h2 data-t="settings"></h2><button type="button" id="prefsDone" data-t="ok"></button></div>
+<label for="pLang" data-t="language"></label><select id="pLang"></select>
+<div id="pTouch"><label for="pLayout" data-t="p.layout"></label><select id="pLayout"></select><label for="pSize" data-t="p.size"></label><select id="pSize"></select>
+<label for="pSpeed"><span data-t="p.speed"></span> <output id="pSpeedNow"></output></label><input type="range" id="pSpeed" min="1" max="10" step="1"></div>
+<h3 data-t="v.mine"></h3><ul class="rows" id="mine"></ul><a class="button" id="admin" href="/admin" data-t="manage" hidden></a></div></section>
+<script type="module" src="/view-script"></script></body></html>

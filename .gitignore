@@ -1,0 +1,6 @@
+node_modules/
+data/
+*.log
+# files of the first version
+내 정보.txt
+OTP.png

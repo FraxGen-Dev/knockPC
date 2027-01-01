@@ -1,0 +1,72 @@
+// National keyboards. A key: [label, code, width, { shift, letter }].
+// code: a PC set 1 scancode, 'v21' a Windows virtual key, 'lang' the key that switches the input language.
+// shift: the character with Shift. letter: the national letter on the key.
+const k = (label, code, width = 1, more = {}) => ({ label, code, width, ...more });
+const line = (text, from, letters = '') => [...text].map((c, i) => k(c, from + i, 1, letters[i] ? { letter: letters[i] } : {}));
+const digits = (shifted) => [...'1234567890'].map((c, i) => k(c, 2 + i, 1, { shift: shifted[i] }));
+const sym = (label, shift, code, letter, width = 1) => k(label, code, width, { shift, ...(letter && { letter }) });
+const F = [...Array.from({ length: 10 }, (_, i) => k(`F${i + 1}`, 59 + i)), k('F11', 87), k('F12', 88)];
+const UP = k('↑', 0xe048), LEFT = k('←', 0xe04b), DOWN = k('↓', 0xe050), RIGHT = k('→', 0xe04d);
+
+const LETTERS = {
+  kr: ['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ', {}],
+  ru: ['йцукенгшщз', 'фывапролд', 'ячсмить', { '`': 'ё', '[': 'х', ']': 'ъ', ';': 'ж', "'": 'э', ',': 'б', '.': 'ю' }],
+};
+const BOTTOM = {
+  us: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 4.4), k('Alt', 0xe038, 1.2), k('Ctrl', 0xe01d, 1.4)],
+  kr: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.4), k('한/영', 'v21', 1.5, { ime: true }), k('한자', 'v25', 1.2)],
+  jp: [k('Ctrl', 29, 1.3), k('Win', 0xe05b, 1.1), k('Alt', 56, 1.1), k('無変換', 'v29', 1.3), k('Space', 57, 2.6), k('変換', 'v28', 1.2), k('かな', 0x70, 1.2)],
+  cn: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.8), k('中/英', 'shift', 1.5, { ime: true }), k('Ctrl', 0xe01d, 1.2)],
+  ru: [k('Ctrl', 29, 1.4), k('Win', 0xe05b, 1.2), k('Alt', 56, 1.2), k('Space', 57, 3.8), k('РУ/EN', 'lang', 1.5, { ime: true }), k('Ctrl', 0xe01d, 1.2)],
+};
+function letters(layout) {
+  const [top = '', home = '', low = '', odd = {}] = LETTERS[layout] ?? [];
+  if (layout === 'jp') return [
+    [k('半/全', 41, 1.1, { ime: true }), ...digits('!"#$%&\'()'), sym('-', '=', 12), sym('^', '~', 13), sym('¥', '|', 0x7d), k('⌫', 14, 1.2)],
+    [k('Tab', 15, 1.3), ...line('QWERTYUIOP', 16), sym('@', '`', 26), sym('[', '{', 27)],
+    [k('Caps', 58, 1.4), ...line('ASDFGHJKL', 30), sym(';', '+', 39), sym(':', '*', 40), sym(']', '}', 43), k('Enter', 28, 1.5)],
+    [k('Shift', 42, 1.6), ...line('ZXCVBNM', 44), sym(',', '<', 51), sym('.', '>', 52), sym('/', '?', 53), sym('\\', '_', 0x73), UP, k('Shift', 54, 1.1)],
+  ];
+  return [
+    [sym('`', '~', 41, odd['`']), ...digits('!@#$%^&*()'), sym('-', '_', 12), sym('=', '+', 13), k('⌫', 14, 1.4)],
+    [k('Tab', 15, 1.3), ...line('QWERTYUIOP', 16, top), sym('[', '{', 26, odd['[']), sym(']', '}', 27, odd[']']), sym('\\', '|', 43, '', 1.1)],
+    [k('Caps', 58, 1.5), ...line('ASDFGHJKL', 30, home), sym(';', ':', 39, odd[';']), sym("'", '"', 40, odd["'"]), k('Enter', 28, 1.9)],
+    [k('Shift', 42, 1.7), ...line('ZXCVBNM', 44, low), sym(',', '<', 51, odd[',']), sym('.', '>', 52, odd['.']), sym('/', '?', 53), UP, k('Shift', 54, 1.3)],
+  ];
+}
+/** The blocks to draw: letters first, then everything else on a second page (beside it when there is room). */
+export function keyboard(layout, size) {
+  const win = (key) => size !== '101' || !['Win', 'RWin', 'Menu'].includes(key.label);
+  const esc = k('Esc', 1, 1.2), top = [esc, ...F], low = [...BOTTOM[layout].filter(win), LEFT, DOWN, RIGHT];
+  const main = [...(size === 'compact' ? [] : [top]), ...letters(layout), low];
+  const nav = [[k('Ins', 0xe052), k('Home', 0xe047), k('PgUp', 0xe049)], [k('Del', 0xe053), k('End', 0xe04f), k('PgDn', 0xe051)]];
+  if (size === 'compact') {
+    const at = layout === 'jp' ? 2 : 0; // a small keyboard has Esc where Caps or ` was
+    main[at] = [k('Esc', 1, main[at][0].width), ...main[at].slice(1)];
+    return { main, more: [F.slice(0, 6), F.slice(6), [k('PrtSc', 'v44'), ...nav[0], k('Menu', 0xe05d)], [layout === 'jp' ? k('Caps', 58) : sym('`', '~', 41, LETTERS[layout]?.[3]['`']), ...nav[1], k('Pause', 'v19')]] };
+  }
+  const system = [k('PrtSc', 'v44'), k('ScrLk', 0x46), k('Pause', 'v19'), k('RWin', 0xe05c), k('Menu', 0xe05d), k('RAlt', 0xe038), k('RCtrl', 0xe01d)].filter(win);
+  const more = size === 'tkl' ? [system.slice(0, 3), ...nav, system.slice(4), [k('⌫', 14), UP, k('Enter', 28)], [LEFT, DOWN, RIGHT]] : [
+    system,
+    [...nav[0], k('Num', 0x45), k('/', 0xe035), k('*', 0x37), k('-', 0x4a)],
+    [...nav[1], k('7', 0x47), k('8', 0x48), k('9', 0x49), k('+', 0x4e)],
+    [k('⌫', 14), UP, k('Enter', 28), k('4', 0x4b), k('5', 0x4c), k('6', 0x4d), k('Tab', 15)],
+    [LEFT, DOWN, RIGHT, k('1', 0x4f), k('2', 0x50), k('3', 0x51), k('Ent', 0xe01c)],
+    [k('Space', 57, 3), k('0', 0x52, 2), k('.', 0x53), k('Esc', 1)],
+  ];
+  return { main, more };
+}
+
+// What a PC set to a US or a Japanese keyboard makes of each scancode: 'base' + 'with Shift'.
+const made = (layout) => Object.fromEntries(letters(layout).flat().filter((x) => x.shift).map((x) => [x.code, x.label + x.shift]));
+const PC = { us: made('us'), jis: made('jp') };
+/** When the PC's own layout would print something else than the key shows: the code to press instead, or the character to type. */
+export function translate(key, pc, { shift, chord }) {
+  if (key.code === 41 && key.ime) return pc === 'us' ? { code: 'v25' } : { code: 41 };
+  const table = PC[pc], wanted = shift ? key.shift : key.label;
+  if (!table || !key.shift || table[key.code]?.[shift ? 1 : 0] === wanted) return { code: key.code };
+  if (!chord) return wanted ? { text: wanted } : { code: key.code };
+  const code = Object.keys(table).find((c) => table[c][0] === key.label);
+  return { code: code ? Number(code) : key.code };
+}
+export const ownLayout = { ko: 'kr', en: 'us', ja: 'jp', zh: 'cn', ru: 'ru' };

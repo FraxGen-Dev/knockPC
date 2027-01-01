@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>KnockPC</title><link rel="stylesheet" href="/style"></head>
+<body><main class="card" id="enter"><h1 data-t="d.title"></h1><p data-t="d.about"></p>
+<form id="form" method="post"><label for="user" data-t="d.user"></label><input id="user" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required>
+<label for="password" data-t="d.pass"></label><input id="password" type="password" autocomplete="off" required>
+<button class="main" id="go" data-t="d.open"></button><div class="error" id="error" role="alert"></div></form>
+<div class="row"><button id="share" data-t="d.share"></button><button id="leave" data-t="logout"></button></div></main>
+<div id="app" hidden><div id="stage"><canvas id="screen" width="800" height="600"></canvas><div id="note" hidden></div></div>
+<div id="bar"><div id="keys"></div><form id="typing"><input id="text" data-label="d.write" data-hint="d.write" autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="send"><button type="button" id="send" data-t="d.only"></button><button data-t="d.send"></button></form></div></div>
+<script type="module" src="/desk-script"></script></body></html>

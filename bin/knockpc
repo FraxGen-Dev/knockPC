@@ -1,0 +1,17 @@
+#!/bin/sh
+# Starts KnockPC on Linux. Runs in the foreground; Ctrl+C closes it.
+set -eu
+umask 077
+self=$(readlink -f -- "$0")
+app=$(dirname -- "$(dirname -- "$self")")
+node=${KNOCKPC_NODE:-$(command -v node || true)}
+if [ -z "$node" ] || ! "$node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
+  echo 'KnockPC needs Node.js 22 or newer: https://nodejs.org/en/download' >&2
+  exit 1
+fi
+if [ ! -d "$app/node_modules/ws" ]; then
+  echo "First run: cd '$app' && npm ci --omit=dev" >&2
+  exit 1
+fi
+cd -- "$app"
+exec "$node" main.mjs "$@"

@@ -1,0 +1,62 @@
+name: mac
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, macos-26] # Apple silicon, Intel, current release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Compile for both processors
+        run: |
+          for arch in arm64 x86_64; do
+            xcrun swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" -o "$RUNNER_TEMP/screen-$arch" helper/Screen.swift
+          done
+
+      - name: Self test (no permission needed)
+        run: '"$RUNNER_TEMP/screen-$(uname -m)" --selftest'
+
+      - name: Install packages
+        run: npm ci --ignore-scripts
+
+      - name: Mac tests, with the real helper on a made-up screen
+        run: |
+          KNOCKPC_HELPER="$RUNNER_TEMP/screen-$(uname -m)" node --test test/mac.test.mjs
+
+      - name: Build and sign as a user's Mac would, twice
+        env:
+          KNOCKPC_NO_ASK: '1'
+        run: |
+          requirement() { codesign -d -r- data/KnockPC.app 2>&1 | grep designated; }
+          prepare() { node -e "import('./server/platform/mac.mjs').then((m) => m.default.prepare())"; }
+          prepare
+          codesign --verify --strict data/KnockPC.app
+          first=$(requirement)
+          touch helper/Screen.swift
+          prepare
+          second=$(requirement)
+          echo "$first"
+          echo "$second"
+          # A certificate in the requirement, not a code hash: permissions survive the rebuild.
+          echo "$second" | grep -qE 'certificate (leaf|root)'
+          test "$first" = "$second"
+
+      - name: Other node tests
+        run: npm test
