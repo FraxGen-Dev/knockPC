@@ -39,7 +39,6 @@ mod here {
     use windows_sys::Win32::{Foundation::{FILETIME, SYSTEMTIME}, System::{Power::*, Services::*, Time::*}};
     pub const NAME: &str = "windows";
     pub const REMOTE_DESKTOP: bool = true;
-    pub const INSTALL: &str = "winget install Cloudflare.cloudflared";
     fn tool(name: &str) -> String { format!("{}\\System32\\{name}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())) }
     pub fn user() -> String { std::env::var("USERNAME").unwrap_or_default() }
     pub fn places() -> Vec<PathBuf> { ["C:/Program Files (x86)/cloudflared/cloudflared.exe", "C:/Program Files/cloudflared/cloudflared.exe"].iter().map(PathBuf::from).chain(std::env::var("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft/WinGet/Links/cloudflared.exe"))).collect() }
@@ -111,7 +110,6 @@ mod here {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     pub const NAME: &str = if cfg!(target_os = "macos") { "mac" } else { "linux" };
     pub const REMOTE_DESKTOP: bool = false;
-    pub const INSTALL: &str = if cfg!(target_os = "macos") { "brew install cloudflared" } else { "https://pkg.cloudflare.com/" };
     pub fn user() -> String { std::env::var("USER").unwrap_or_default() }
     pub fn places() -> Vec<PathBuf> { ["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared", "/usr/bin/cloudflared"].iter().map(PathBuf::from).collect() }
     pub fn browse(url: &str) { println!("KnockPC owner page: {url}"); }

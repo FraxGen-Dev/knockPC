@@ -35,7 +35,7 @@ impl App {
     pub fn log(&self, e: &str, facts: Value) { self.events.log(e, facts); }
     fn status(&self) -> Value {
         let s = self.state();
-        json!({ "root": s.users.root().is_some(), "cloudflared": tunnel::ready(), "install": os::INSTALL, "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(), "qr": s.public.as_deref().map(admin::qr_of) })
+        json!({ "root": s.users.root().is_some(), "cloudflared": true, "install": "", "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(), "qr": s.public.as_deref().map(admin::qr_of) })
     }
     /// Also works while open: the time then counts from now.
     fn set_hours(&self, next: Option<u64>) -> Result<Value, Fail> {
@@ -51,7 +51,7 @@ impl App {
             let mut s = me.state();
             if s.users.root().is_none() { return Err(Fail::Told("start-over")); }
             if !next.is_some_and(|n| CHOICES.contains(&n)) { return Err(Fail::Told("bad")); }
-            if s.tunnel.is_none() { s.problem = Value::Null; s.tunnel = Some(tunnel::open(me.clone(), format!("http://{}", s.at))); }
+            if s.tunnel.is_none() { s.problem = Value::Null; s.tunnel = Some(tunnel::open(me.clone(), s.at.parse().map_err(|_| Fail::Server)?)); }
         }
         me.set_hours(next)
     }

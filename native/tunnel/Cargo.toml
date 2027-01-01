@@ -1,0 +1,30 @@
+[package]
+name = "knock-tunnel"
+version = "3.0.0"
+edition = "2021"
+# Parts are rewritten from cloudflared (Apache-2.0); see NOTICE.
+license = "MIT AND Apache-2.0"
+
+[lib]
+name = "knock_tunnel"
+
+[dependencies]
+# HTTP/2 (the edge is the client, we are the server). Flow control and HPACK are not worth hand-writing.
+h2 = "0.4"
+http = "1"
+bytes = "1"
+# One-thread event loop that h2 needs; no extra threads per stream or websocket.
+tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros"] }
+# TLS with ring, the lightest provider that builds everywhere without extra tools.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+# Lets the system verify the public API certificate, so no root list is loaded or bundled.
+rustls-platform-verifier = "0.6"
+# The system root list, so the usual case needs no system chain engine (which costs about 0.9 MB here).
+rustls-native-certs = "0.8"
+# Parsing replies from the local server.
+httparse = "1"
+
+[dev-dependencies]
+# SHA-1 for the websocket handshake of the test server (already compiled for TLS).
+ring = "0.17"

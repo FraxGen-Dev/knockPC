@@ -12,6 +12,7 @@ path = "src/main.rs"
 testing = [] # lets the tests put a stand-in helper and a short idle time in; never in a release
 
 [dependencies]
+knock-tunnel = { path = "../tunnel" }
 serde_json = { version = "1", features = ["preserve_order"] }
 scrypt = { version = "0.11", default-features = false }
 sha1 = "0.10"

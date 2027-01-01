@@ -1,0 +1,20 @@
+knock-tunnel
+============
+
+The protocol spoken here (the quick tunnel request, how the edge is found, the HTTP/2 transport,
+the control stream and registration calls, the response header serialisation and the websocket
+stream handling) was taken from cloudflared:
+
+    cloudflared, https://github.com/cloudflare/cloudflared
+    Copyright (c) Cloudflare, Inc.
+    Licensed under the Apache License, Version 2.0
+    https://www.apache.org/licenses/LICENSE-2.0 (copy in LICENSE-APACHE)
+
+It was rewritten in Rust; the files src/api.rs, src/edge.rs, src/rpc.rs and src/proxy.rs are
+changed versions of that logic. certs/cloudflare_origin_ca.pem holds the public root certificates
+copied from cloudflared's tlsconfig/cloudflare_ca.go.
+
+The message layouts of src/rpc.rs follow rpc.capnp of Cap'n Proto (MIT licence,
+Copyright (c) Sandstorm Development Group, Inc. and contributors).
+
+This client is not made or endorsed by Cloudflare. It identifies itself as "knockpc".
