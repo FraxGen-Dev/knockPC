@@ -157,7 +157,8 @@ static class Program
             dibW = w; dibH = h;
         }
         IntPtr dc = GetDC(IntPtr.Zero);
-        bool copied = BitBlt(mem, 0, 0, w, h, dc, r.L, r.T, 0x40CC0020);
+        // Without CAPTUREBLT: it hides the real pointer for a moment each time, and see-through windows are in the picture anyway.
+        bool copied = BitBlt(mem, 0, 0, w, h, dc, r.L, r.T, 0x00CC0020);
         ReleaseDC(IntPtr.Zero, dc);
         return copied;
     }
