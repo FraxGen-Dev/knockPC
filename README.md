@@ -4,9 +4,13 @@
 
 **Use your PC from your phone.** Scan a QR code, sign in, and your PC's screen is in your hand, with a real keyboard, mouse buttons and scrolling.
 
+![Signing in on a phone, using the PC, and the shortcuts](docs/img/phone-en.png)
+
 - **Free.** Nothing to sign up for and nothing to pay.
 - **Nothing to install on the phone.** It opens in the browser you already have. Another PC or a tablet works too.
+- **Light.** The first page your phone loads is about 125 KB, smaller than a single photo. The next version, now being made, waits on the PC in about 8 MB of memory.
 - **Locked with your own password** and the 6-digit code from an authenticator app.
+- **A new address every time you turn it on.** An old one that leaks is useless.
 - **Several people or devices at once.**
 - **Five languages:** 한국어, English, 日本語, 中文, Русский. Each person chooses their own language and keyboard.
 
@@ -15,8 +19,8 @@
 | Your PC | |
 |---|---|
 | Windows 10 or 11 | ✅ Works. Used every day. |
-| Mac (macOS 13 or later) | 🧪 New. Not yet tried on a real Mac. |
-| Linux with a desktop | 🧪 New. Not yet tried on a real desktop. |
+| Mac (macOS 13 or later) | 🧪 Preview |
+| Linux with a desktop | 🧪 Preview |
 | Linux without a screen (a server) | ✅ Works. You get a command window instead of a picture. |
 
 If you try one of the 🧪 ones, please [tell us how it went](https://github.com/FraxGen-Dev/knockPC/issues).
@@ -50,16 +54,20 @@ More help: [Mac](docs/mac.md) · [Linux with a desktop](docs/linux-desktop.md) �
 
 ## Using it on the phone
 
+The first time, a moving hand shows you how. See it again under **More (···)**, **How to use**.
+
+<img src="docs/img/tour-en.gif" width="300" alt="The moving tour shown the first time">
+
 | You want to | Do this |
 |---|---|
 | Move the mouse | Slide one finger on the picture |
-| Click | Press **Left click** or **Right click** |
-| Drag | Hold **Left click** and slide on the picture |
-| Scroll | Slide up or down on **Scroll** |
+| Click | Press the left or right side of the mouse |
+| Drag | Hold the left side of the mouse and slide on the picture |
+| Scroll | Slide up or down on the wheel in the middle |
 | See it bigger | Spread two fingers |
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest |
-| Copy, paste, undo | Press **Shortcuts**. You can add your own buttons there |
-| Change language, keyboard or mouse speed | **Shortcuts**, then **Settings** |
+| Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
+| Change language, keyboard or mouse speed | Press **More (···)** |
 
 Touching the picture never clicks by accident.
 
@@ -74,14 +82,13 @@ Open **Users and history**. There you can add a person, choose **View only** or 
 - Nobody gets in without the password **and** the code from your phone. After several wrong tries the sign-in is locked for a while.
 - If you do nothing for 15 minutes you are signed out. You are told one minute before.
 - Your account is stored only on your PC.
-- The connection runs through Cloudflare, a large internet company. It is encrypted on the way, but Cloudflare itself could technically read it. If that is not acceptable to you, do not use KnockPC.
-- The free Cloudflare address comes [without any guarantee](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), so it may be interrupted. It changes each time you turn remote access on.
+- Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.
 - Use it only on PCs that are yours. For a work PC, ask first.
 - Never share the `data` folder. Your account is in it.
 
 ## Questions
 
-**I forgot my password.** On the PC, open KnockPC and choose *Forgot the password, or want to start over?* at the bottom.
+**I forgot my password.** On the PC, open KnockPC and choose *Erase everything and start over* at the bottom.
 
 **The phone cannot connect.** Check that the PC is on, connected to the internet, and that remote access is on. Scan the newest QR code, because the address changes.
 
