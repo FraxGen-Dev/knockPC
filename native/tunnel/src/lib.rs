@@ -26,6 +26,8 @@ pub(crate) const AGENT: &str = concat!("knockpc-", env!("CARGO_PKG_VERSION"));
 
 /// How long the first opening may take, and how long a lost tunnel is retried before giving up.
 const OPEN_LIMIT: Duration = Duration::from_secs(60);
+/// An address usually comes within five seconds. One request that hangs is dropped and asked again.
+const ASK_LIMIT: Duration = Duration::from_secs(15);
 const LOST_LIMIT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -107,12 +109,21 @@ async fn stopped(commands: &mut watch::Receiver<Command>) {
     }
 }
 
+/// Asks again when there is no answer in time. An answer, even a refusal, is final; the caller limits the whole.
+pub(crate) async fn patient<T, F: std::future::Future<Output = T>>(limit: Duration, mut ask: impl FnMut() -> F) -> T {
+    loop {
+        if let Ok(answer) = timeout(limit, ask()).await {
+            return answer;
+        }
+    }
+}
+
 /// Returns why it ended, or None when it was asked to stop.
 async fn run(target: SocketAddr, events: &dyn Fn(Event), mut commands: watch::Receiver<Command>) -> Option<(&'static str, String)> {
     let opened = Instant::now();
     let mut stop = commands.clone();
     let start = async {
-        let grant = api::request().await?;
+        let grant = patient(ASK_LIMIT, api::request).await?;
         edge::Ctx::new(grant, target, tls::edge()?)
     };
     let ctx = tokio::select! {

@@ -6,13 +6,13 @@ fn main() {
     println!("cargo:rerun-if-changed={}", packed.display());
     println!("cargo:rerun-if-changed={}", root.join("web").display());
     let mut list = vec![];
-    for dir in ["web", "web/words"] { for f in fs::read_dir(root.join(dir)).unwrap().flatten() { if f.path().is_file() { list.push((f.path(), format!("{}{}", dir.strip_prefix("web").unwrap().trim_start_matches('/'), if dir == "web" { String::new() } else { "/".into() }) + &f.file_name().to_string_lossy())); } } }
+    for dir in ["web", "web/words", "web/font"] { for f in fs::read_dir(root.join(dir)).unwrap().flatten() { if f.path().is_file() { list.push((f.path(), format!("{}{}", dir.strip_prefix("web").unwrap().trim_start_matches('/'), if dir == "web" { String::new() } else { "/".into() }) + &f.file_name().to_string_lossy())); } } }
     let x = root.join("node_modules/@xterm/xterm");
     list.push((x.join("lib/xterm.mjs"), "xterm.js".into()));
     list.push((x.join("css/xterm.css"), "xterm.css".into()));
     let mut out = String::from("pub static FILES: &[(&str, &str, &[u8], &[u8])] = &[\n");
     for (path, name) in list {
-        let kind = match name.rsplit('.').next() { Some("html") => "text/html", Some("css") => "text/css", _ => "text/javascript" };
+        let kind = match name.rsplit('.').next() { Some("html") => "text/html", Some("css") => "text/css", Some("woff2") => "font/woff2", _ => "text/javascript" };
         let br = packed.join(name.replace('/', "-") + ".br");
         out += &format!("({name:?}, \"{kind}; charset=utf-8\", include_bytes!({path:?}), {}),\n", if br.exists() { format!("include_bytes!({br:?})") } else { "&[]".into() });
     }

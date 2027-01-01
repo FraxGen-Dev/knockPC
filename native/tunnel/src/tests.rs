@@ -163,3 +163,15 @@ fn chunked_bodies() {
         while let Ok(Some(_)) = chunks.next(&mut buf) {}
     }
 }
+
+#[test]
+fn a_request_that_hangs_is_asked_again() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let mut tries = 0;
+    let got = rt.block_on(crate::patient(std::time::Duration::from_millis(20), || {
+        tries += 1;
+        let hang = tries < 3;
+        async move { if hang { std::future::pending::<()>().await } "here" }
+    }));
+    assert_eq!((got, tries), ("here", 3));
+}

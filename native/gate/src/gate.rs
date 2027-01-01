@@ -9,13 +9,14 @@ const JSON: &str = "application/json";
 
 /// What anyone may fetch: the look and the words.
 pub fn public(path: &str) -> Option<&'static str> {
-    Some(match path { "/style" => "style.css", "/i18n" => "i18n.js", "/words/ko" => "words/ko.js", "/words/en" => "words/en.js", "/words/ja" => "words/ja.js", "/words/zh" => "words/zh.js", "/words/ru" => "words/ru.js", _ => return None })
+    Some(match path { "/style" => "style.css", "/i18n" => "i18n.js", "/words/ko" => "words/ko.js", "/words/en" => "words/en.js", "/words/ja" => "words/ja.js", "/words/zh" => "words/zh.js", "/words/ru" => "words/ru.js",
+        "/font/latin" => "font/latin.woff2", "/font/cyrillic" => "font/cyrillic.woff2", "/font/ko" => "font/ko.woff2", "/font/ko-more" => "font/ko-more.woff2", "/font/ja" => "font/ja.woff2", "/font/zh" => "font/zh.woff2", _ => return None })
 }
 /// Names come from the fixed lists here, never from the request.
 pub fn file(c: &mut Conn, req: &Request, name: &str) -> io::Result<()> {
     let Some((_, kind, plain, packed)) = FILES.iter().find(|f| f.0 == name) else { return c.reply(404, "text/plain", "", b"", true) };
     let br = !packed.is_empty() && (plain.is_empty() || req.head("accept-encoding").is_some_and(|v| v.split(',').any(|e| e.trim() == "br")));
-    let extra = match (br, name) { (true, "engine") => "Content-Encoding: br\r\nCache-Control: private, max-age=604800\r\n", (true, _) => "Content-Encoding: br\r\nVary: Accept-Encoding\r\n", _ => "" };
+    let extra = match (br, name) { (true, "engine") => "Content-Encoding: br\r\nCache-Control: private, max-age=604800\r\n", (true, _) => "Content-Encoding: br\r\nVary: Accept-Encoding\r\n", _ if name.starts_with("font/") => "Cache-Control: private, max-age=604800\r\n", _ => "" };
     c.reply(200, kind, extra, if br { packed } else { plain }, true)
 }
 pub fn parse(body: &[u8]) -> Result<Value, Fail> { serde_json::from_slice::<Value>(body).ok().filter(|v| v.is_object() || v.is_array()).ok_or(Fail::Bad) }
