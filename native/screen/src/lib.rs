@@ -5,7 +5,6 @@
 
 mod capture;
 mod cells;
-mod duplicate;
 mod ffi;
 mod input;
 mod jpeg;

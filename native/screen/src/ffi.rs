@@ -1,5 +1,4 @@
 //! The Windows calls used, declared by hand so the crate needs no dependencies.
-//! d3d11 and dxgi are loaded only when first used: a helper that never duplicates never maps them.
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
 use std::ffi::c_void;
 
@@ -144,8 +143,6 @@ extern "system" {
 extern "system" {
     pub fn GetSystemPowerStatus(status: *mut POWER) -> i32;
     pub fn SetThreadExecutionState(state: u32) -> u32;
-    pub fn LoadLibraryExW(name: *const u16, file: Handle, flags: u32) -> Handle;
-    pub fn GetProcAddress(module: Handle, name: *const u8) -> *const c_void;
     pub fn GlobalAlloc(flags: u32, bytes: usize) -> Handle;
     pub fn GlobalLock(mem: Handle) -> *mut u8;
     pub fn GlobalUnlock(mem: Handle) -> i32;
@@ -154,18 +151,4 @@ extern "system" {
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
-}
-
-/// A function of a system library, found at run time. The library is taken from System32 only.
-pub fn system_proc(library: &str, name: &'static [u8]) -> Option<*const c_void> {
-    const FROM_SYSTEM32: u32 = 0x800;
-    // Safety: both strings are nul-terminated; the module is never freed.
-    unsafe {
-        let module = LoadLibraryExW(wide(library).as_ptr(), std::ptr::null_mut(), FROM_SYSTEM32);
-        if module.is_null() {
-            return None;
-        }
-        let found = GetProcAddress(module, name.as_ptr());
-        (!found.is_null()).then_some(found)
-    }
 }

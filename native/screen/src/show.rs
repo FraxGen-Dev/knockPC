@@ -1,7 +1,6 @@
 //! The loop that watches the screen and sends it, and the thread that reads commands.
 use crate::capture::{self, Blit};
 use crate::cells::{strips, Cells, Rect, View};
-use crate::duplicate::Duplicate;
 use crate::ffi::*;
 use crate::input::{Desk, State};
 use crate::jpeg::Jpeg;
@@ -13,7 +12,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-const PACE: i64 = 50; // at most one picture in this many milliseconds
 const SHARP: u8 = 68;
 const ROUGH: u8 = 40;
 /// With no credits for this long the viewer is not looking: give back the graphics device and the big buffers.
@@ -277,17 +275,16 @@ impl Packer {
 struct Source {
     data: *const u8,
     pitch: usize,
-    mapped: bool, // the staging texture, to be unmapped
 }
 
 impl Source {
-    /// Safety: valid until the texture is unmapped or the bitmap copied into again or dropped.
+    /// Safety: valid until the bitmap is copied into again or dropped.
     unsafe fn view<'a>(self, w: usize, h: usize) -> View<'a> {
         View { data: std::slice::from_raw_parts(self.data, self.pitch * (h - 1) + w * 4), pitch: self.pitch }
     }
 }
 
-/// The old way into `blit`, made or remade for the area's size.
+/// Copies the screen into `blit`, made or remade for the area's size.
 fn grab(blit: &mut Option<Blit>, r: RECT) -> Option<Source> {
     let (w, h) = (r.r - r.l, r.b - r.t);
     if blit.as_ref().is_none_or(|b| b.w != w || b.h != h) {
@@ -300,7 +297,7 @@ fn grab(blit: &mut Option<Blit>, r: RECT) -> Option<Source> {
     let b = blit.as_mut()?;
     b.copy(r).then(|| {
         let (data, pitch) = b.picture();
-        Source { data, pitch, mapped: false }
+        Source { data, pitch }
     })
 }
 
@@ -311,9 +308,6 @@ pub fn run() {
         if SetProcessDpiAwarenessContext(-4) == 0 {
             SetProcessDPIAware();
         }
-    }
-    if let Some(yes) = probed() {
-        std::process::exit(i32::from(!yes));
     }
     now();
     let shared = Arc::new(Shared { state: Mutex::new(State::new()), woken: Mutex::new(false), wake: Condvar::new(), last_input: AtomicU64::new(0) });
@@ -334,25 +328,10 @@ pub fn run() {
     show(&shared);
 }
 
-/// Starts this same program for one question: can this screen be duplicated?
-fn ask(r: RECT) -> Option<std::process::Child> {
-    use std::{os::windows::process::CommandExt, process::{Command, Stdio}};
-    let places = [r.l, r.t, r.r, r.b].map(|v| v.to_string());
-    Command::new(std::env::current_exe().ok()?).args(["screen", "probe"]).args(places).creation_flags(0x0800_0000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
-}
-/// The answer to `ask`, when this process was started for it.
-fn probed() -> Option<bool> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let [_, word, l, t, r, b] = &args[..] else { return None };
-    let n = |s: &String| s.parse::<i32>().ok();
-    (word == "probe").then(|| Some(RECT { l: n(l)?, t: n(t)?, r: n(r)?, b: n(b)? })).map(|r| r.is_some_and(|r| Duplicate::open(r).is_ok()))
-}
-
 fn show(shared: &Shared) -> ! {
     // Standard output as it is: the usual handle buffers by line, which binary data would defeat.
     // Safety: the handle stays open for the life of the process and is never closed here.
     let mut output = ManuallyDrop::new(unsafe { std::fs::File::from_raw_handle(std::io::stdout().as_raw_handle()) });
-    let debug = std::env::var_os("KNOCK_SCREEN_DEBUG").is_some();
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     let (sharp, rough) = (Jpeg::new(SHARP), Jpeg::new(ROUGH));
     let seed = {
@@ -361,18 +340,12 @@ fn show(shared: &Shared) -> ! {
     };
     let mut cells = Cells::new(seed);
     let mut packer = Packer::default();
-    let mut dirty = Vec::new();
     let mut said = String::new();
     let (mut monitors, mut hangul_on, mut keys, mut caps) = (0, false, "us", false);
-    let (mut ime_at, mut checked_at, mut changed_at, mut sent_at, mut big_at, mut open_at) = (-10_000i64, -10_000i64, 0i64, -10_000i64, -10_000i64, 0i64);
-    let mut refused = 0u32;
-    let mut probe: Option<std::process::Child> = None;
+    let (mut ime_at, mut checked_at, mut changed_at, mut big_at) = (-10_000i64, -10_000i64, 0i64, -10_000i64);
     let mut watched_at = 0i64;
-    // Set when the device was let go while unwatched: the screen must be compared once by copying it.
-    let mut resync = false;
     let mut last_cursor = POINT::default();
     let mut shown = RECT::default();
-    let mut duplicate: Option<Duplicate> = None;
     let mut blit: Option<Blit> = None;
     let mut battery = power();
 
@@ -422,34 +395,20 @@ fn show(shared: &Shared) -> ! {
         }
         if !usable {
             shared.state().full = true;
-            duplicate = None;
             blit = None;
-            open_at = 0;
-            refused = 0; // back from a lock or a disconnect: try at once
             shared.wait(500);
             continue;
         }
-        let (credits, full) = {
-            let s = shared.state();
-            (s.credits, s.full)
-        };
+        let credits = shared.state().credits;
         if credits == 0 {
-            if start - watched_at > UNWATCHED && (duplicate.is_some() || blit.is_some()) {
-                resync = true;
-                duplicate = None;
+            if start - watched_at > UNWATCHED && blit.is_some() {
                 blit = None;
-                open_at = 0;
                 packer.rest();
             }
             shared.wait(1000);
             continue;
         }
         watched_at = start;
-
-        let early = sent_at + PACE - now();
-        if early > 0 && !full && duplicate.is_some() {
-            std::thread::sleep(Duration::from_millis(early as u64)); // the old way paces itself below
-        }
 
         let (r, mut everything) = {
             let mut s = shared.state();
@@ -462,89 +421,25 @@ fn show(shared: &Shared) -> ! {
         }
         if r != shown {
             shown = r;
-            duplicate = None;
-            open_at = 0;
-            refused = 0;
             everything = true;
         }
         if w != cells.w || h != cells.h {
             cells.size(w, h);
             everything = true;
         }
-        // Also the way back: after a lock, a remote session or a mode change it is tried again, less and less often.
-        // Not before the first picture is out: making a graphics device takes a quarter of a second.
-        // Asked of another process first: where it is refused, the graphics driver never enters this one.
-        if duplicate.is_none() && sent_at >= 0 && now() >= open_at && probe.is_none() {
-            probe = ask(r);
-            if probe.is_none() {
-                open_at = now() + 600_000;
+        // The one way every Windows can do, whatever its graphics card, driver or settings.
+        let Some(source) = grab(&mut blit, r) else {
+            if blit.is_none() {
+                quit(shared, 0);
             }
-        }
-        let answer = probe.as_mut().and_then(|p| p.try_wait().ok().flatten());
-        if let Some(how) = answer {
-            probe = None;
-            match if how.success() { Duplicate::open(r) } else { Err("refused") } {
-                Ok(d) => {
-                    duplicate = Some(d);
-                    refused = 0;
-                }
-                Err(why) => {
-                    open_at = now() + (2000i64 << refused.min(10)).min(600_000);
-                    refused = refused.saturating_add(1);
-                    if debug {
-                        eprintln!("no duplication: {why}");
-                    }
-                }
+            if everything {
+                shared.state().full = true;
             }
-            if debug && duplicate.is_some() {
-                eprintln!("duplicating, opened at {} ms", now());
-            }
-        }
-
-        let mut parts: Option<Vec<Rect>> = None;
-        let mut source: Option<Source> = None;
-        if let Some(d) = duplicate.as_mut() {
-            if !d.next(if everything && d.whole { 0 } else { 100 }, &mut dirty) {
-                duplicate = None;
-                open_at = now() + 500;
-                if everything {
-                    shared.state().full = true;
-                }
-                continue;
-            }
-            if d.whole && (everything || !dirty.is_empty()) {
-                let Some((data, pitch)) = d.map() else {
-                    duplicate = None;
-                    open_at = now() + 500;
-                    shared.state().full = true;
-                    continue;
-                };
-                let s = Source { data, pitch, mapped: true };
-                // Safety: mapped until after the picture is packed.
-                let view = unsafe { s.view(w, h) };
-                parts = Some(cells.take(view, (!everything).then_some(&dirty[..]), everything));
-                source = Some(s);
-                blit = None;
-                resync = false;
-            }
-        }
-        if parts.is_none() && (duplicate.is_none() || everything || resync) {
-            let Some(s) = grab(&mut blit, r) else {
-                if blit.is_none() {
-                    quit(shared, 0);
-                }
-                if everything {
-                    shared.state().full = true;
-                }
-                shared.wait(300);
-                continue;
-            };
-            // Safety: the bitmap is not touched again before packing.
-            parts = Some(cells.take(unsafe { s.view(w, h) }, None, everything));
-            source = Some(s);
-            resync = false;
-        }
-        let mut parts = parts.unwrap_or_default();
+            shared.wait(300);
+            continue;
+        };
+        // Safety: the bitmap is not touched again before packing.
+        let mut parts = cells.take(unsafe { source.view(w, h) }, None, everything);
 
         let at = now();
         let mut quality = &sharp;
@@ -560,16 +455,7 @@ fn show(shared: &Shared) -> ! {
         } else if !parts.is_empty() {
             changed_at = at;
         } else if cells.any_rough && at - changed_at > 300 {
-            // The screen is as it was when sent roughly, so whatever holds it now will do.
-            if source.is_none() {
-                source = match duplicate.as_mut() {
-                    Some(d) if d.whole => d.map().map(|(data, pitch)| Source { data, pitch, mapped: true }),
-                    _ => grab(&mut blit, r),
-                };
-            }
-            if source.is_some() {
-                parts = cells.blurred();
-            }
+            parts = cells.blurred();
         }
 
         let mut cursor = last_cursor;
@@ -582,19 +468,10 @@ fn show(shared: &Shared) -> ! {
             let place = |v: i32, from: i32| (v as i64 - from as i64).clamp(-1, 32767) as i16 as u16;
             let head = [w as u16, h as u16, place(cursor.x, r.l), place(cursor.y, r.t)];
             // With nothing to pack the picture is not read at all.
-            // Safety: `source` is set whenever there are parts, and still valid.
-            let view = match source {
-                Some(s) if !parts.is_empty() => unsafe { s.view(w, h) },
-                _ => View { data: &[], pitch: 0 },
-            };
+            // Safety: the bitmap is untouched since it was looked at.
+            let view = if parts.is_empty() { View { data: &[], pitch: 0 } } else { unsafe { source.view(w, h) } };
             packer.pack(view, &parts, quality, cores, head);
             cells.sent(&parts, quality.quality < SHARP);
-        }
-        // Unmapped before writing: the other side may be slow to read.
-        if source.is_some_and(|s| s.mapped) {
-            if let Some(d) = duplicate.as_mut() {
-                d.unmap();
-            }
         }
         // Once the screen has long been still (it is looked at every 400 ms then) the big bitmap is made anew
         // each time rather than kept: a few milliseconds of work against eight megabytes held.
@@ -610,13 +487,9 @@ fn show(shared: &Shared) -> ! {
             if output.write_all(&packer.message).is_err() {
                 quit(shared, 0);
             }
-            sent_at = now();
         }
         if quiet_for >= 1000 {
             packer.rest();
-        }
-        if duplicate.is_some() {
-            continue; // the waiting happens inside `next`, and ends the moment the screen changes
         }
         // Look often while things move, rarely when the desktop is still: less heat and noise.
         let pause = if quiet_for < 1500 { 60 } else if quiet_for < 10_000 { 200 } else { 400 };
