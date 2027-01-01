@@ -136,7 +136,8 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     try {
       if (!origins.has(req.headers.host)) return send(res, 404, 'text/plain', '');
       const path = req.url.split('?')[0];
-      if (path === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nDisallow: /\n');
+      // Cloudflare puts "Allow: /" for everyone in front of this; the longer rule wins over it.
+      if (path === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nDisallow: /\nDisallow: /*\n');
       // Shut out after too many wrong tries. Someone signed in, or a device that was, goes on even from the same Wi-Fi.
       if (req.headers['cf-connecting-ip'] !== undefined && blocked.has(place(from(req))) && !known.limiter(cookie(req, KNOWN)) && !session(req, false)) return send(res, 403, HTML, SAY);
       if (req.method === 'POST') {

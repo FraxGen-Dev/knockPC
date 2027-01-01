@@ -81,7 +81,7 @@ test('the program', { concurrency: 4 }, async (t) => {
     }),
     go('a device that goes wrong five times is shut out until root lets it in again', { users: [person('root'), person('Kim', 'user', 'view')] }, async (p) => {
       const [root, kim] = p.users, at = (ip) => ({ 'cf-connecting-ip': ip }), bad = (user, ip) => p.post('/login', { user, password: 'y', code: '123456' }, at(ip)), get = (path, h) => fetch(p.gate + path, { headers: h }).then(async (r) => [r.status, await r.text()]);
-      const robots = await get('/robots.txt', {}); assert.deepEqual(robots, [200, 'User-agent: *\nDisallow: /\n']);
+      const robots = await get('/robots.txt', {}); assert.deepEqual(robots, [200, 'User-agent: *\nDisallow: /\nDisallow: /*\n']);
       const r = await p.login(root, at('2001:db8:1:2::9'), step() - 1), R = { cookie: r.cookie }, status = async () => (await p.post('/admin/status', {}, R)).json();
       for (let i = 1; i <= 5; i++) assert.equal((await bad('x', `2001:db8:1:2::${i}`)).status, i < 5 ? 401 : 403, `try ${i}`);
       for (const path of ['/', '/style', '/login-script']) { const [code, text] = await get(path, at('2001:db8:1:2:ffff::1')); assert.equal(code, 403); assert.match(text, /막힌[^]*blocked/); }

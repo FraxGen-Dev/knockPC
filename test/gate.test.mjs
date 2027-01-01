@@ -215,7 +215,7 @@ test('closing the gate waits until held keys are let go', async () => {
 test('a device that goes wrong five times is shut out, and stays so', () => {
   const path = join(mkdtempSync(join(tmpdir(), '막음 ')), 'blocked.json'), at = (ip) => ({ 'cf-connecting-ip': ip }), blocked = createBlocked(path);
   return withGate({ blocked }, async (gate) => {
-    assert.equal(await (await fetch(gate.url + '/robots.txt')).text(), 'User-agent: *\nDisallow: /\n');
+    assert.equal(await (await fetch(gate.url + '/robots.txt')).text(), 'User-agent: *\nDisallow: /\nDisallow: /*\n');
     const cookie = cookies(await post(gate, '/login', good(step() - 1), at('192.0.2.1')));
     for (let i = 1; i <= 5; i++) assert.equal((await post(gate, '/login', { ...good(), user: 'x' }, at('192.0.2.1'))).status, i < 5 ? 401 : 403);
     const see = async (h) => (await fetch(gate.url, { headers: h })).status;

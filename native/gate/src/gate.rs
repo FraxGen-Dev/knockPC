@@ -99,7 +99,8 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
     let yes = |c: &mut Conn| c.reply(200, JSON, "", br#"{"ok":true}"#, true);
     let Some(a) = asker(app, req) else { return blank(c, 404).and(Err(io::ErrorKind::ConnectionAborted.into())) };
     let path = req.path().to_string();
-    if path == "/robots.txt" { return c.reply(200, "text/plain", "", b"User-agent: *\nDisallow: /\n", false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
+    // Cloudflare puts "Allow: /" for everyone in front of this; the longer rule wins over it.
+    if path == "/robots.txt" { return c.reply(200, "text/plain", "", b"User-agent: *\nDisallow: /\nDisallow: /*\n", false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
     if a.blocked() { return c.reply(403, "text/html; charset=utf-8", "", BLOCKED.as_bytes(), false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
     if req.method == "POST" {
         if !a.same_origin() { return c.reply(403, JSON, "", br#"{"error":"origin"}"#, false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
