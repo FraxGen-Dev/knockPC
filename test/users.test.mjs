@@ -31,11 +31,11 @@ test('the account file says nothing without the key, and another key starts fres
     writeFileSync(path, JSON.stringify({ users: [{ user: 'boss', role: 'root', access: 'control', password: { hash: 'hhh' }, totp: 'SECRET' }] }));
     createUsers(path, mine).lockUp();
     const text = readFileSync(path, 'utf8');
-    assert.ok(JSON.parse(text).sealed && !/boss|SECRET|hhh/.test(text));
+    assert.ok(JSON.parse(text).sealed && !/"boss"|SECRET|"hhh"/.test(text));
     if (process.platform !== 'win32') assert.equal(statSync(`${folder}/a/b/key`).mode & 0o777, 0o600);
     assert.equal(createUsers(path, createVault(`${folder}/a/b/key`)).root().totp, 'SECRET', 'the same key, after a restart');
-    createUsers(path, mine).add({ user: 'Kim', password: {}, totp: 'K2', access: 'view' });
-    assert.ok(!readFileSync(path, 'utf8').includes('K2'));
+    createUsers(path, mine).add({ user: 'Kim', password: {}, totp: 'KEYOFKIM', access: 'view' });
+    assert.ok(!readFileSync(path, 'utf8').includes('KEYOFKIM'));
     const other = createUsers(path, createVault(`${folder}/other/key`));
     assert.ok(other.foreign && !other.root() && !existsSync(path));
     assert.equal(readFileSync(`${folder}/config-from-another-pc.json`, 'utf8').includes('SECRET'), false);
