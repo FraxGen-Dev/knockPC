@@ -2,80 +2,95 @@
 
 **English** · [한국어](README.ko.md)
 
-Use your own PC from your phone, or from any other browser. You see the PC's screen and get a full keyboard, mouse buttons and a wheel under your thumbs.
+**Use your PC from your phone.** Scan a QR code, sign in, and your PC's screen is in your hand, with a real keyboard, mouse buttons and scrolling.
 
-- **Free.** No account anywhere, no domain, no port to open on the router.
-- **Your own gate.** A sign-in with a password and an authenticator code stands in front. It runs on your PC and nowhere else.
-- **Several at once.** Phone, tablet and another PC can look at the same screen together.
-- **Five languages:** 한국어, English, 日本語, 中文, Русский. Each person picks their own language and keyboard.
+- **Free.** Nothing to sign up for and nothing to pay.
+- **Nothing to install on the phone.** It opens in the browser you already have. Another PC or a tablet works too.
+- **Locked with your own password** and the 6-digit code from an authenticator app.
+- **Several people or devices at once.**
+- **Five languages:** 한국어, English, 日本語, 中文, Русский. Each person chooses their own language and keyboard.
 
-| System | What you get | State |
-|---|---|---|
-| Windows 10, 11 | the desktop | used every day |
-| Linux without a desktop (Ubuntu Server) | a terminal you can split (tmux) | tested on Ubuntu 24.04 |
-| Linux with a desktop (X11, Wayland) | the desktop | new: not yet tried on a real desktop |
-| macOS 13 or later | the desktop | new: not yet tried on a real Mac |
+## Does it work on my PC?
 
-Reports for the last two are very welcome.
+| Your PC | |
+|---|---|
+| Windows 10 or 11 | ✅ Works. Used every day. |
+| Mac (macOS 13 or later) | 🧪 New. Not yet tried on a real Mac. |
+| Linux with a desktop | 🧪 New. Not yet tried on a real desktop. |
+| Linux without a screen (a server) | ✅ Works. You get a command window instead of a picture. |
 
-## Start
+If you try one of the 🧪 ones, please [tell us how it went](https://github.com/FraxGen-Dev/knockPC/issues).
 
-You need [Node.js](https://nodejs.org) 22 or newer and Cloudflare's free [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/). The setup page shows the command for your system if it is missing.
+## Getting started
 
-```sh
-git clone https://github.com/FraxGen-Dev/knockPC.git
-cd knockPC
+**1. Install two free programs on the PC**
+
+- [Node.js](https://nodejs.org) (version 22 or newer)
+- [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/), which connects your PC to the internet safely
+
+**2. Get KnockPC**
+
+Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it. Open a command window in that folder and type this once:
+
+```
 npm ci --omit=dev
 ```
 
-Then start it: **KnockPC.vbs** on Windows, **KnockPC.command** on a Mac, **bin/knockpc** on Linux. A page opens and leads you through three steps:
+**3. Start it**
 
-1. Make the administrator account.
-2. Scan a QR code with an authenticator app (Google Authenticator or any other).
-3. Press **Open to the outside** and scan the address with the phone's camera.
+| | Double-click |
+|---|---|
+| Windows | `KnockPC.vbs` |
+| Mac | `KnockPC.command` |
+| Linux | run `bin/knockpc` |
 
-The address is new each time you open it. On a server without a screen, see [docs/linux.md](docs/linux.md). Mac permissions are explained in [docs/mac.md](docs/mac.md), Linux desktops in [docs/linux-desktop.md](docs/linux-desktop.md).
+A page opens and shows you the rest: create your account, connect the authenticator app, and press **Turn on remote access**. Then scan the QR code with your phone's camera.
 
-## On the phone
+More help: [Mac](docs/mac.md) · [Linux with a desktop](docs/linux-desktop.md) · [Linux server](docs/linux.md)
 
-- **The picture:** slide one finger to move the pointer. Two fingers zoom. The picture never clicks by itself.
-- **Mouse:** left, wheel and right are real buttons. Hold left and slide on the picture to drag.
-- **Keyboard:** a key goes in when the finger lifts, and repeats when held. Ctrl, Alt, Shift and Win can be held like real ones; a short tap keeps one down for the next key, two taps lock it.
-- **fn:** shortcut buttons, including ones you make yourself.
-- **Settings:** language, keyboard (US, Korean, Japanese JIS, Chinese, Russian), size (compact, tenkeyless, 101 keys, full), pointer speed, and your other signed-in devices.
+## Using it on the phone
 
-Keys write what they show even when the PC is set to a different layout, for example a Japanese keyboard on a PC set to US.
+| You want to | Do this |
+|---|---|
+| Move the mouse | Slide one finger on the picture |
+| Click | Press **Left click** or **Right click** |
+| Drag | Hold **Left click** and slide on the picture |
+| Scroll | Slide up or down on **Scroll** |
+| See it bigger | Spread two fingers |
+| Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest |
+| Copy, paste, undo | Press **Shortcuts**. You can add your own buttons there |
+| Change language, keyboard or mouse speed | **Shortcuts**, then **Settings** |
 
-## Managing
+Touching the picture never clicks by accident.
 
-The administrator opens the PC like anyone else, and also gets a page to:
+## Letting other people in
 
-- see who is signed in, and disconnect one or all
-- add people, with **view only** or **control**, each with their own password and authenticator
-- read what happened: sign-ins, failures, changes
-- start over from nothing
+Open **Users and history**. There you can add a person, choose **View only** or **View and control**, see who is connected, and sign anyone out.
 
-Anyone with **control** can do whatever you can do at the PC, including opening KnockPC's own folder. Give it only to people you would hand the PC to.
+> **View and control** is the same as letting someone sit at your PC. Give it only to people you trust.
 
-## How safe is it
+## Is it safe?
 
-- Password (scrypt) and a 6-digit code that works once. Wrong tries lock the sign-in for 10 minutes, then longer each time. Devices that signed in before are not locked out by strangers.
-- After 15 minutes without use you are signed out. A notice with a countdown comes one minute before.
-- Everything is served from your PC. The page loads nothing from other sites, and the setup page never leaves the PC.
-- Cloudflare carries the traffic and decrypts it on its way, as with any Cloudflare tunnel. Do not use KnockPC where that is not acceptable.
-- Quick tunnels are meant for testing and come [without any guarantee](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
-- Use it only for PCs you own or may control. Company PCs usually need permission.
+- Nobody gets in without the password **and** the code from your phone. After several wrong tries the sign-in is locked for a while.
+- If you do nothing for 15 minutes you are signed out. You are told one minute before.
+- Your account is stored only on your PC.
+- The connection runs through Cloudflare, a large internet company. It is encrypted on the way, but Cloudflare itself could technically read it. If that is not acceptable to you, do not use KnockPC.
+- The free Cloudflare address comes [without any guarantee](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), so it may be interrupted. It changes each time you turn remote access on.
+- Use it only on PCs that are yours. For a work PC, ask first.
+- Never share the `data` folder. Your account is in it.
 
-Found a hole? Please report it privately under **Security → Report a vulnerability**.
+## Questions
 
-## Files
+**I forgot my password.** On the PC, open KnockPC and choose *Forgot the password, or want to start over?* at the bottom.
 
-`data/` holds your accounts (passwords only as hashes, authenticator keys as they are), settings and log. Never share that folder. It is closed to other accounts of the PC at each start.
+**The phone cannot connect.** Check that the PC is on, connected to the internet, and that remote access is on. Scan the newest QR code, because the address changes.
 
-## Adding a system or a language
+**The PC is locked.** On Windows, press **Open with the Windows password**.
 
-One file for a system: [docs/platform.md](docs/platform.md). One file for a language: copy `web/words/en.js`. `npm test` tells you what is missing.
+## For developers
 
-## License
+How it is built and how to add a system: [docs/platform.md](docs/platform.md). To add a language, copy `web/words/en.js`. `npm test` runs the checks.
 
-[MIT](LICENSE). Uses [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js) and [IronRDP](https://github.com/Devolutions/IronRDP), installed through npm.
+Found a security problem? Please do not write the details in a public issue. Use **Security → Report a vulnerability** if it is shown, or open an issue that only asks for a contact.
+
+[MIT license](LICENSE). Uses [ws](https://github.com/websockets/ws), [qrcode](https://github.com/soldair/node-qrcode), [xterm.js](https://github.com/xtermjs/xterm.js) and [IronRDP](https://github.com/Devolutions/IronRDP).

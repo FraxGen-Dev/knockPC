@@ -185,24 +185,26 @@ async function terminal() {
   const { createTerminal, tmuxActions } = await import('/terminal');
   term = createTerminal($('term'), { send: say, failedText: t('t.fail') });
   const actions = tmuxActions(say);
-  for (const name of ['splitRight', 'splitDown', 'nextPane', 'zoomPane']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
+  for (const [name, icon] of [['splitRight', 'split'], ['splitDown', 'splitdown'], ['nextPane', 'on'], ['zoomPane', 'wide']]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.icon = icon; b.textContent = t(`t.${name}`); b.addEventListener('click', () => { b.blur(); actions[name](); }); $('menu').append(b); }
   if (!withMouse) { // languages with an input method need the phone's own keyboard here
     const b = document.createElement('button');
     let own = false;
     b.type = 'button';
+    b.dataset.icon = 'phone';
     b.textContent = t('k.phone');
     b.addEventListener('click', () => { own = !own; b.setAttribute('aria-pressed', own); if (own) toggleFn(); folded = own; $('fold').textContent = t(folded ? 'k.unfold' : 'k.fold'); term.phoneKeyboard(own); layout(); });
     $('menu').append(b);
   }
   layout();
 }
-for (const [id, label, run] of [
-  ['exit', 'b.exit', () => leave()], ['mfn', 'b.shortcuts', () => toggleFn()], ['setup', 'settings', () => openPrefs()], ['slower', 'b.slower', () => pace(-1)], ['faster', 'b.faster', () => pace(1)], ['wide', 'b.wide', () => wide()], ['screens', 'b.screens', () => { started = false; say('s'); }],
-  ['paste', withMouse ? 'b.pastePc' : 'b.pastePhone', async () => { let text; try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); } paste(text); }],
+for (const [id, icon, label, run] of [
+  ['exit', 'out', 'b.exit', () => leave()], ['mfn', 'bolt', 'b.shortcuts', () => toggleFn()], ['setup', 'gear', 'settings', () => openPrefs()], ['slower', 'slow', 'b.slower', () => pace(-1)], ['faster', 'fast', 'b.faster', () => pace(1)], ['wide', 'wide', 'b.wide', () => wide()], ['screens', 'screens', 'b.screens', () => { started = false; say('s'); }],
+  ['paste', 'paste', withMouse ? 'b.pastePc' : 'b.pastePhone', async () => { let text; try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); } paste(text); }],
 ]) {
   const b = document.createElement('button');
   b.type = 'button';
   b.id = id;
+  b.dataset.icon = icon;
   b.textContent = t(label);
   b.addEventListener('click', () => { b.blur(); run(); });
   $('menu').append(b);
@@ -389,16 +391,30 @@ let saved = me.shortcuts ?? [];
 let erasing = null, making = null; // erasing: the list as it will be once saved
 const mods = new Set();
 const NAMES = { 29: 'Ctrl', 56: 'Alt', 42: 'Shift', 57435: 'Win' };
-function button2(label, onTap, parent) {
+function button2(label, onTap, parent, icon, under) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.textContent = label;
+  if (under === undefined) b.textContent = label;
+  else {
+    const keys = Object.assign(document.createElement('small'), { textContent: under });
+    if (icon) keys.dataset.icon = icon;
+    b.append(Object.assign(document.createElement('span'), { textContent: label }), ...(icon || under ? [keys] : []));
+  }
   b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); onTap(); });
   parent.append(b);
 }
 // Ready-made ones are named in this person's language. On a Mac the everyday ones use Command (the Win key) instead of Ctrl or Alt.
 const onMac = (item) => me.system === 'mac' && ['save', 'copy', 'paste', 'undo', 'command', 'file', 'window'].includes(item.id);
-const nameOf = (item) => (item.id ? t(`sc.${item.id}`).replace('^', onMac(item) ? '⌘' : '^') : item.name);
+const nameOf = (item) => (item.id ? t(`sc.${item.id}`) : item.name);
+const ICONS = { copy: 'copy', paste: 'paste', undo: 'undo', save: 'save', window: 'window', desktop: 'desktop', stop: 'stop', kill: 'kill', mode: 'mode', rewind: 'undo', detail: 'detail', continue: 'say', compact: 'small', paneLeft: 'back', paneRight: 'on', tabLeft: 'back', tabRight: 'on', split: 'split', terminal: 'terminal', command: 'find', file: 'find' };
+/** The keys a shortcut presses, as written on the keyboard. */
+function keysOf(item) {
+  if (item.text || !item.seq) return item.id === 'compact' ? item.text : '';
+  const mac = me.system === 'mac', names = mac ? { ...NAMES, 56: 'Option', 57435: 'Cmd' } : NAMES;
+  const one = (c) => names[onMac(item) && (c === 29 || c === 56) ? 57435 : c] ?? LETTERS.find(([, code]) => code === c)?.[0] ?? '?';
+  const said = [...new Set(item.seq.map((keys) => keys.map(one).join(' + ')))].join(', ') + (item.seq.length > 1 && new Set(item.seq.map(String)).size === 1 ? ` ×${item.seq.length}` : '');
+  return said.replaceAll(' ', '') === item.name?.replaceAll(' ', '') ? '' : said;
+}
 async function play(item) {
   if (onMac(item)) item = { seq: item.seq.map((keys) => keys.map((c) => (c === 29 || c === 56 ? 57435 : c))) };
   if (item.id === 'continue') item = { text: t('sc.continue'), enter: true };
@@ -416,8 +432,9 @@ async function keep(next) {
 function list() {
   $('list').replaceChildren();
   $('list').classList.toggle('erasing', !!erasing);
-  for (const item of erasing ?? saved) button2(erasing ? `✕ ${nameOf(item)}` : nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'));
+  for (const item of erasing ?? saved) button2(erasing ? `✕ ${nameOf(item)}` : nameOf(item), () => { if (!erasing) return play(item); erasing = erasing.filter((x) => x !== item); list(); }, $('list'), erasing ? '' : ICONS[item.id], keysOf(item));
   $('edit').setAttribute('aria-pressed', !!erasing);
+  $('edit').dataset.icon = erasing ? 'save' : 'trash';
   $('edit').textContent = t(erasing ? 'save' : 's.erase');
   $('add').textContent = t(erasing ? 's.cancel' : 's.add');
 }
