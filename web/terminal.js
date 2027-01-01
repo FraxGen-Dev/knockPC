@@ -139,7 +139,7 @@ export function createTerminal(root, { send, onTitle = () => {}, failedText = ''
 
   load().then((Terminal) => {
     if (gone) return;
-    term = new Terminal({ fontSize: font, fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace', scrollback: 3000, theme: { background: '#05070a', foreground: '#d7ffe9', cursor: '#39ff9c' } });
+    term = new Terminal({ fontSize: font, fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace', scrollback: 3000, theme: { background: '#101214', foreground: '#e6e9eb', cursor: '#62c4af' } });
     term.open(holder);
     term.onData((data) => bytes(utf8.encode(data)));
     term.onBinary((data) => bytes(Uint8Array.from(data, (c) => c.charCodeAt(0))));

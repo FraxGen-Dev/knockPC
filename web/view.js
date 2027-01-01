@@ -192,15 +192,18 @@ async function terminal() {
     b.type = 'button';
     b.dataset.icon = 'phone';
     b.textContent = t('k.phone');
-    b.addEventListener('click', () => { own = !own; b.setAttribute('aria-pressed', own); if (own) toggleFn(); folded = own; $('fold').textContent = t(folded ? 'k.unfold' : 'k.fold'); term.phoneKeyboard(own); layout(); });
+    b.addEventListener('click', () => { own = !own; b.setAttribute('aria-pressed', own); if (own) toggleFn(); foldKeys(own); term.phoneKeyboard(own); });
     $('menu').append(b);
   }
   layout();
 }
-for (const [id, icon, label, run] of [
-  ['exit', 'out', 'b.exit', () => leave()], ['mfn', 'bolt', 'b.shortcuts', () => toggleFn()], ['setup', 'gear', 'settings', () => openPrefs()], ['slower', 'slow', 'b.slower', () => pace(-1)], ['faster', 'fast', 'b.faster', () => pace(1)], ['wide', 'wide', 'b.wide', () => wide()], ['screens', 'screens', 'b.screens', () => { started = false; say('s'); }],
-  ['paste', 'paste', withMouse ? 'b.pastePc' : 'b.pastePhone', async () => { let text; try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); } paste(text); }],
-]) {
+async function pasteHere() {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); }
+  paste(text);
+}
+// The slim bar of another PC, and of whoever only watches. On a phone the row above the keyboard does this.
+for (const [id, icon, label, run] of [['mfn', 'bolt', 'k.fn', () => toggleFn()], ['paste', 'paste', 'b.pasteHere', pasteHere], ['mwide', 'wide', 'b.wide', () => wide()], ['setup', 'more', 'b.more', () => openPrefs()]]) {
   const b = document.createElement('button');
   b.type = 'button';
   b.id = id;
@@ -209,9 +212,9 @@ for (const [id, icon, label, run] of [
   b.addEventListener('click', () => { b.blur(); run(); });
   $('menu').append(b);
 }
-$('screens').hidden = true;
-if (!withMouse && !watching) $('combo').prepend($('menu')); // whoever only watches keeps it in sight
-$('wide').hidden = !document.documentElement.requestFullscreen;
+if (!withMouse && !watching) $('combo').prepend($('menu')); // there it only holds what a terminal adds
+$('wide').hidden = $('mwide').hidden = !document.documentElement.requestFullscreen;
+$('put').addEventListener('click', () => { $('put').blur(); pasteHere(); });
 
 let level = prefs.speed ?? 5;
 const keepPref = (change) => { Object.assign(prefs, change); return post('/prefs', change).then((r) => { if (!r.ok) throw r; }).catch(() => note(t('v.saveFail'))); };
@@ -219,11 +222,9 @@ function setSpeed(to) {
   level = Math.max(1, Math.min(10, to));
   $('pSpeed').value = level;
   $('pSpeedNow').textContent = `${level} / 10`;
-  for (const [id, label] of [['slower', 'b.slower'], ['faster', 'b.faster']]) $(id).textContent = `${t(label)} ${id === 'faster' ? level : ''}`.trim(); // the value sits on the button just pressed
   clearTimeout(setSpeed.timer);
   if (level !== prefs.speed) setSpeed.timer = setTimeout(() => keepPref({ speed: level }), 500);
 }
-function pace(by) { setSpeed(level + by); note(t('v.speed', { n: level })); }
 
 // --- this person's own settings ---
 const options = (select, prefix, values, value) => { select.replaceChildren(...values.map((v) => Object.assign(document.createElement('option'), { value: v, textContent: t(`${prefix}.${v}`) }))); select.value = value; };
@@ -233,6 +234,7 @@ function fillPrefs() {
 }
 async function myDevices() {
   const list = await fetch('/devices').then((r) => r.json()).catch(() => []);
+  $('mineCount').textContent = list.length;
   $('mine').replaceChildren(...(list.length ? list.map((s) => {
     const li = document.createElement('li'), name = document.createElement('div'), b = document.createElement('button');
     name.textContent = `${s.device} · ${s.from} · ${new Date(s.born).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' })}`;
@@ -244,6 +246,17 @@ async function myDevices() {
   }) : [Object.assign(document.createElement('li'), { textContent: t('v.mine.none') })]));
 }
 function openPrefs() { keyboard.reset(); fillPrefs(); setSpeed(level); myDevices(); $('prefs').hidden = false; }
+$('more').addEventListener('click', () => { $('more').blur(); openPrefs(); });
+$('wide').addEventListener('click', () => { $('prefs').hidden = true; wide(); });
+$('screens').addEventListener('click', () => { $('prefs').hidden = true; started = false; say('s'); });
+let leaving = 0;
+$('exit').addEventListener('click', () => { // asked twice: coming back takes a password and a code
+  if (performance.now() < leaving) return leave();
+  leaving = performance.now() + 4000;
+  $('exit').textContent = t('kick.sure');
+  setTimeout(() => { $('exit').textContent = t('b.exit'); }, 4000);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('prefs').hidden) { e.stopImmediatePropagation(); $('prefs').hidden = true; } }, true);
 $('prefsDone').addEventListener('click', () => { $('prefs').hidden = true; });
 $('prefs').addEventListener('click', (e) => { if (e.target === $('prefs')) $('prefs').hidden = true; });
 choices($('pLang'), async (l) => { await keepPref({ lang: l }); location.reload(); });
@@ -310,12 +323,12 @@ function toggleFn() {
   $('bar').classList.toggle('open', on); // floats over the picture: nothing else moves
 }
 $('fn').addEventListener('click', toggleFn);
-const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? 'ABC' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? t('k.nav') : `123 · ${t('k.nav')}`; };
+const pageName = () => { const size = prefs.size ?? 'full'; $('page').textContent = $('kbd').classList.contains('second') ? 'ABC' : size === 'compact' ? 'F1–F12' : size === 'tkl' ? '↑ ↓ ← →' : '123 ↑↓'; };
 pageName();
 $('page').addEventListener('click', () => { $('kbd').classList.toggle('second'); pageName(); keyboard.reset(); });
 let folded = false;
-$('fold').textContent = t('k.fold');
-$('fold').addEventListener('click', () => { folded = !folded; $('fold').textContent = t(folded ? 'k.unfold' : 'k.fold'); keyboard.reset(); layout(); });
+function foldKeys(on) { folded = on; $('fold').setAttribute('aria-pressed', !on); $('page').disabled = on; keyboard.reset(); layout(); }
+$('fold').addEventListener('click', () => foldKeys(!folded));
 function release() { keyboard.reset(); held.clear(); down.clear(); pressed.clear(); roll = null; }
 
 // --- a real mouse and keyboard, when this page is open on another PC ---

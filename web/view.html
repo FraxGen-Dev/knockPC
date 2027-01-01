@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#05070a"><title>KnockPC</title><link rel="stylesheet" href="/style"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16181a"><title>KnockPC</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b665a'/%3E%3Cpath d='M8 7.500h8.500a1.5 1.5 0 0 1 1.5 1.500v16H6.500V9A1.5 1.5 0 0 1 8 7.500z' fill='%23ffffff'/%3E%3Ccircle cx='14.7' cy='16.5' r='1.3' fill='%230b665a'/%3E%3Cpath d='M21.5 13a5 5 0 0 1 0 7M24.5 10.500a9 9 0 0 1 0 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"><link rel="stylesheet" href="/style"></head>
 <body class="desk"><div id="note" role="status" hidden></div><div id="app"><div id="stage"><div id="term" hidden></div><canvas id="screen" width="1920" height="1080"></canvas>
 <svg id="cursor" viewBox="0 0 16 22" width="26" height="36" aria-hidden="true" hidden><path d="M1 1v17l4.4-4 2.8 6.6 2.8-1.2-2.8-6.4H14z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
 <div id="power" hidden></div>
@@ -9,11 +9,13 @@
 <form id="make" hidden><input id="name" maxlength="20" data-hint="s.name" data-label="s.name" autocomplete="off"><input id="words" maxlength="500" data-hint="s.text" data-label="s.text" autocomplete="off"><p id="chosen"></p><div class="row"><button type="button" id="cancel" data-t="s.cancel"></button><button data-t="save"></button></div></form>
 <div id="tools"><button type="button" id="add"></button><button type="button" id="edit" data-icon="trash" aria-pressed="false"></button></div></div>
 <div id="deck"><div id="mouse"><button type="button" id="left" data-icon="left" data-t="m.left"></button><div id="wheel" role="slider" data-label="m.wheel.label" aria-valuenow="0"><i></i><b data-t="m.wheel"></b><i></i></div><button type="button" id="right" data-icon="right" data-t="m.right"></button></div>
-<div id="kbtop"><button type="button" id="fn" aria-pressed="false" data-icon="bolt" data-t="k.fn"></button><button type="button" id="page"></button><button type="button" id="fold" data-icon="keys" aria-pressed="false"></button></div></div>
+<div id="kbtop"><button type="button" id="fold" data-icon="keys" data-t="k.keys" aria-pressed="true"></button><button type="button" id="page" data-icon="pad"></button><button type="button" id="fn" data-icon="bolt" aria-pressed="false" data-t="k.fn"></button><button type="button" id="put" data-icon="paste" data-t="b.paste"></button><button type="button" id="more" data-icon="more" data-t="b.more"></button></div></div>
 <div id="kbd"></div></div></div>
-<section id="prefs" role="dialog" data-label="settings" hidden><div class="sheet"><div class="head"><h2 data-t="settings"></h2><button type="button" id="prefsDone" data-t="ok"></button></div>
-<label for="pLang" data-t="language"></label><select id="pLang"></select>
-<div id="pTouch"><label for="pLayout" data-t="p.layout"></label><select id="pLayout"></select><label for="pSize" data-t="p.size"></label><select id="pSize"></select>
-<label for="pSpeed"><span data-t="p.speed"></span> <output id="pSpeedNow"></output></label><input type="range" id="pSpeed" min="1" max="10" step="1"></div>
-<h3 data-t="v.mine"></h3><ul class="rows" id="mine"></ul><a class="button" id="admin" data-icon="people" href="/admin" data-t="manage" hidden></a></div></section>
+<section id="prefs" role="dialog" aria-modal="true" data-label="b.more" hidden><div class="sheet"><div class="head"><h2 data-t="b.more"></h2><button type="button" id="prefsDone" data-t="ok"></button></div>
+<div id="tiles"><button type="button" id="wide" data-icon="wide" data-t="b.wide"></button><button type="button" id="screens" data-icon="screens" data-t="b.screens" hidden></button></div>
+<div id="pTouch"><h3 data-t="g.input"></h3><div class="group"><div class="line tall"><label for="pSpeed"><span data-t="p.speed"></span> <output id="pSpeedNow"></output></label><input type="range" id="pSpeed" min="1" max="10" step="1"></div>
+<div class="line"><label for="pLayout" data-t="p.layout"></label><select id="pLayout"></select></div><div class="line"><label for="pSize" data-t="p.size"></label><select id="pSize"></select></div></div></div>
+<h3 data-t="g.account"></h3><div class="group"><div class="line"><label for="pLang" data-t="language"></label><select id="pLang"></select></div><a class="line go" id="admin" href="/admin" hidden><span data-t="manage"></span></a>
+<details class="line"><summary><span data-t="v.mine"></span> <b id="mineCount"></b></summary><ul class="rows" id="mine"></ul></details></div>
+<button type="button" id="exit" data-icon="out" data-t="b.exit"></button></div></section>
 <script type="module" src="/view-script"></script></body></html>
