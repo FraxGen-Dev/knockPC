@@ -6,9 +6,9 @@
 <div id="install" hidden><p data-t="tool.about"></p><div id="command"><code></code><button type="button" id="copycmd" data-t="copy"></button></div></div>
 <button class="main" id="finish" data-icon="power" data-t="openOut"></button><button type="button" class="back" id="later" data-t="openLater"></button></section></main>
 <main id="ready" hidden><header class="brand"><strong>KnockPC</strong><div id="top"><select id="lang2" data-label="language"></select><a class="button bare" id="manage" data-icon="cog" target="_blank" rel="noopener" data-t="manage"></a><button type="button" class="bare" id="quit" data-icon="power" data-t="quit"></button></div></header>
-<section id="panel"><header id="state" data-is="closed"><h1 id="title" role="status"></h1><p id="about"></p></header>
-<img class="qr" id="qr" data-alt="qr.address" hidden><p id="empty" data-label="qr.address" role="img"></p>
+<section id="panel"><header id="state" data-is="closed"><div><h1 id="title" role="status"></h1><p id="about"></p></div><button type="button" id="toggle" role="switch" aria-checked="false"></button></header>
+<img class="qr" id="qr" data-alt="qr.address" hidden><button type="button" id="empty" data-t="openOut"></button>
 <div id="link" hidden><code id="address"></code><button type="button" class="bare" id="copy" data-icon="copy" data-t="copy"></button></div>
-<fieldset id="hours"><legend data-t="howLong"></legend></fieldset><button class="main" id="toggle"></button></section>
+<fieldset id="hours"><legend data-t="howLong"></legend></fieldset></section>
 <details><summary data-t="reset"></summary><form id="reset"><p data-t="reset.about"></p><label for="word" data-t="reset.word"></label><div class="row"><input id="word" autocomplete="off" autocapitalize="characters"><button class="danger" id="doreset" data-t="reset.do" disabled></button></div></form></details></main>
 <div class="error" id="error" role="alert"></div><script type="module" src="/script"></script></body></html>

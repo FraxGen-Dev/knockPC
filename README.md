@@ -123,7 +123,7 @@ Open **Manage users**. There you can add a person, choose **View only** or **Vie
 - Your account is stored only on your PC. Nothing about your use is collected or sent.
 - Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.
 - Use it only on PCs that are yours. For a work PC, ask first.
-- On Windows the account file is locked to this PC. Someone who takes the whole folder cannot open it on another one.
+- The account file is locked. Someone who takes the whole KnockPC folder cannot open it.
 - A Windows PC does not show its own screen to itself. Opened there, you can only manage people.
 
 ## Questions

@@ -151,6 +151,10 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
           prefs.set(session(req).user, await readJson(req, 64 * 1024));
           return json(res, 200, { ok: true });
         }
+        if (path === '/left' && session(req)) { // the page was closed or gone back from; the sign-in waits its 15 minutes
+          session(req).left = Date.now();
+          return json(res, 200, { ok: true });
+        }
         if (path === '/active' && session(req)) {
           session(req).active = Date.now();
           return json(res, 200, { ok: true });

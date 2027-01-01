@@ -1,22 +1,34 @@
 // Who may sign in, and what each may do. Root controls the PC and manages the others. Passwords are kept only as hashes.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Told } from './told.mjs';
 
 export const ACCESS = ['control', 'view'];
 export const plain = (name) => name.normalize('NFC').toLowerCase();
 
-export function createUsers(path) {
-  let all = [];
+export function createUsers(path, vault = null) {
+  let all = [], bare = false, foreign = false;
   if (path && existsSync(path)) {
-    const kept = JSON.parse(readFileSync(path, 'utf8'));
+    let kept = JSON.parse(readFileSync(path, 'utf8'));
+    bare = !kept.sealed;
+    if (kept.sealed) {
+      const text = vault?.open(kept.sealed) ?? null;
+      if (text === null) { // locked on another PC or by another person: kept aside, and this PC starts fresh
+        renameSync(path, join(dirname(path), 'config-from-another-pc.json'));
+        foreign = true;
+        kept = { users: [] };
+      } else kept = JSON.parse(text);
+    }
     all = kept.users ?? [{ ...kept, role: 'root', access: 'control', made: Date.now() }]; // the first version had one account
   }
   const save = (next) => {
     if (path) {
-      writeFileSync(`${path}.new`, JSON.stringify({ users: next }, null, 2), { mode: 0o600 });
+      const text = JSON.stringify({ users: next });
+      writeFileSync(`${path}.new`, vault ? JSON.stringify({ sealed: vault.seal(text) }) : text, { mode: 0o600 });
       renameSync(`${path}.new`, path);
     }
     all = next;
+    bare = false;
   };
   const find = (name) => all.find((u) => plain(u.user) === plain(name));
   const person = (name) => {
@@ -27,6 +39,9 @@ export function createUsers(path) {
   };
   return {
     find,
+    foreign,
+    /** A file from before it was locked. */
+    lockUp() { if (bare && vault) save(all); },
     root: () => all.find((u) => u.role === 'root'),
     /** Without anything secret. */
     list: () => all.map(({ user, role, access, made }) => ({ user, role, access, made })),

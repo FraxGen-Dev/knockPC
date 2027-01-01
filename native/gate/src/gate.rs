@@ -125,6 +125,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
         }
         match path.as_str() {
             "/prefs" => { let form = parse(&c.body(req, max)?); answer(c, form.and_then(|f| app.state().prefs.set(&me.user, &f)).map(|_| Some(json!({ "ok": true })))) }
+            "/left" => { c.body(req, max)?; if let Some(s) = app.state().sessions.get(&me.key) { s.left = Some(now()); } yes(c) } // the page was closed or gone back from; the sign-in waits its 15 minutes
             "/active" => { c.body(req, max)?; if let Some(s) = app.state().sessions.get(&me.key) { s.active = now(); } yes(c) }
             "/here" => { let form = parse(&c.body(req, max)?); answer(c, form.map(|f| Some(json!({ "here": mark(format!("i {}", f["word"].as_str().unwrap_or("")).as_bytes()).is_some_and(|w| crate::os::titled(&w)) })))) }
             "/devices/end" => { // one's own, signed in somewhere else

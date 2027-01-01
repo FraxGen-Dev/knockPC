@@ -123,7 +123,7 @@ AI가 볼 내용은 [AGENTS.md](AGENTS.md)에 있습니다. 어디에 연결하�
 - 계정은 내 PC에만 저장됩니다. 사용 정보를 모으거나 보내지 않습니다.
 - 오가는 내용은 암호로 보호되며, 세계적인 인터넷 회사 [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)의 무료 통로를 거칩니다.
 - 내 PC에서만 쓰세요. 회사 PC라면 먼저 허락을 받으세요.
-- 윈도우에서는 계정 파일을 이 PC에서만 열리게 잠가 둡니다. 누가 폴더를 통째로 가져가도 다른 PC에서는 열 수 없습니다.
+- 계정 파일은 잠가 둡니다. 누가 KnockPC 폴더를 통째로 가져가도 열 수 없습니다.
 - 윈도우에서는 KnockPC가 켜진 바로 그 PC로 들어오면 자기 화면을 열지 않습니다. 그 PC에서는 사용자 관리만 할 수 있습니다.
 
 ## 자주 묻는 것

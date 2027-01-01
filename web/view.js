@@ -689,6 +689,10 @@ $('solo').addEventListener('click', () => location.assign('/solo'));
 $('lobbyAdmin').hidden = me.role !== 'root';
 $('lobbyGo').addEventListener('click', enter);
 $('lobbyOut').addEventListener('click', () => { $('lobbyOut').disabled = true; leave(); });
+// Closed or gone back from: the list on the PC says so at once. Asking again a little later undoes it when this was only a reload.
+window.addEventListener('pagehide', () => { const old = ws; ws = null; old?.close(); navigator.sendBeacon?.('/left', ''); });
+const stillHere = () => setTimeout(() => fetch('/me').catch(() => {}), 1500);
+window.addEventListener('pageshow', stillHere);
 window.addEventListener('pageshow', (e) => { if (e.persisted && inside) { tries = 0; connect(); } }); // taken out of the browser's memory: its connection is long gone
 for (const ms of withMouse && me.system === 'windows' ? [120, 350] : []) { // a screen showing itself never ends, so there it is not offered
   const word = mark();

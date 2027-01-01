@@ -45,8 +45,12 @@ async function refresh() {
   if (open && $('qr').src !== state.qr) $('qr').src = state.qr;
   put('address', state.publicUrl ?? '');
   $('manage').href = `${state.localUrl}/?to=admin`;
-  $('toggle').classList.toggle('stop', open || state.opening);
-  put('toggle', t(open ? 'close' : state.opening ? 'cancel' : 'openOut'));
+  const on = open || state.opening;
+  $('toggle').setAttribute('aria-checked', on);
+  $('toggle').title = t(open ? 'close' : state.opening ? 'cancel' : 'openOut');
+  $('toggle').setAttribute('aria-label', $('toggle').title);
+  $('empty').disabled = state.opening;
+  put('empty', t(state.opening ? 'ti.opening' : 'openOut'));
 }
 function go(to) {
   step = to;
@@ -89,7 +93,7 @@ $('later').addEventListener('click', () => { go(0); refresh(); });
 $('finish').addEventListener('click', async () => { go(0); await act('open', { hours: state.hours }); });
 $('copycmd').addEventListener('click', () => copy($('copycmd'), state.install));
 $('copy').addEventListener('click', () => copy($('copy'), state.publicUrl));
-$('toggle').addEventListener('click', () => act(state.publicUrl || state.opening ? 'close' : 'open', { hours: state.hours }));
+for (const id of ['toggle', 'empty']) $(id).addEventListener('click', () => act(state.publicUrl || state.opening ? 'close' : 'open', { hours: state.hours }));
 $('hours').addEventListener('change', (e) => act('hours', { hours: Number(e.target.value) }));
 let sure = 0;
 $('quit').addEventListener('click', async () => {

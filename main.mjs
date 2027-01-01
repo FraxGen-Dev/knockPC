@@ -12,6 +12,7 @@ import { checkShortcuts } from './server/shortcuts.mjs';
 import { Told } from './server/told.mjs';
 import { findCloudflared, openTunnel } from './server/tunnel.mjs';
 import { createUsers } from './server/users.mjs';
+import { createVault } from './server/vault.mjs';
 
 const HOUR = 3600_000;
 const CHOICES = [0, 1, 3, 6, 12, 24]; // hours to stay open; 0 = until closed by hand
@@ -60,7 +61,9 @@ const old = {}; // choices from before they belonged to a person
 try { old.shortcuts = checkShortcuts(JSON.parse(readFileSync(`${data}shortcuts.json`, 'utf8'))); } catch { /* none */ }
 try { const v = Number(readFileSync(`${data}speed.txt`, 'utf8')); if (v >= 1 && v <= 10) old.speed = Math.round(v); } catch { /* none */ }
 const prefs = createPrefs(`${data}prefs.json`, old);
-const users = createUsers(configPath);
+const users = createUsers(configPath, createVault());
+if (users.foreign) log('foreign');
+try { users.lockUp(); } catch (e) { console.warn(`The account file could not be locked: ${e.message}`); }
 let tunnel = null;
 let publicUrl = null;
 let closer = null;

@@ -129,6 +129,12 @@ test('the program', { concurrency: 4 }, async (t) => {
       assert.deepEqual(v.got.filter((m) => m[0] === 1).map((m) => m.subarray(1).toString()), ['n', 's', 'z 80 24'], 'only looks');
       const [, s] = await admin('status');
       assert.deepEqual([s.users.map((x) => [x.user, x.role, x.access]), s.sessions.length, JSON.stringify(s).includes('totp')], [[['root', 'root', 'control'], ['Kim', 'user', 'view']], 2, false]);
+      const his = async () => (await admin('status'))[1].sessions.find((x) => x.user === 'Kim');
+      assert.equal((await his()).left, null);
+      await fetch(`${p.gate}/left`, { method: 'POST', headers: { origin: p.gate, ...K } });
+      assert.ok((await his()).left > 0, 'gone back from');
+      await fetch(`${p.gate}/me`, { headers: K });
+      assert.equal((await his()).left, null, 'and here again');
       assert.equal((await admin('access', { user: 'kim', access: 'control' }))[0], 200);
       await v.closed;
       assert.equal((await fetch(`${p.gate}/me`, { headers: K })).status, 404);

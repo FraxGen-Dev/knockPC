@@ -113,6 +113,7 @@ export class Sessions {
     const s = token && this.all.get(sha(token).toString('hex'));
     if (!s) return null;
     if (touch) s.seen = now;
+    s.left = null; // it asks for something, so a page is open
     return s;
   }
   sweep(now = Date.now()) {
@@ -128,7 +129,7 @@ export class Sessions {
       setTimeout(() => socket.terminate(), 1000).unref(); // does not wait for the other side to agree
     }
   }
-  list() { this.sweep(); return [...this.all.values()].map((s) => ({ id: s.key.slice(0, 16), user: s.user, device: s.device, from: s.from, born: s.born, watching: s.sockets.size > 0 })); }
+  list() { this.sweep(); return [...this.all.values()].map((s) => ({ id: s.key.slice(0, 16), user: s.user, device: s.device, from: s.from, born: s.born, left: s.left ?? null, watching: s.sockets.size > 0 })); }
   /** Ends one by its public id, or everything of one user. */
   endWhere(test) { const found = [...this.all.values()].filter((s) => test({ id: s.key.slice(0, 16), user: s.user })); found.forEach((s) => this.end(s)); return found; }
   endAll() { for (const s of this.all.values()) this.end(s); }

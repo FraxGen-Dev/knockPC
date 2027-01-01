@@ -56,13 +56,13 @@ function row(title, about, ...buttons) {
   return li;
 }
 function devices() {
-  const list = state.sessions;
-  $('count').textContent = list.length;
+  const list = state.sessions.toSorted((a, b) => !!a.left - !!b.left);
+  $('count').textContent = list.filter((s) => !s.left).length;
   $('lockline').hidden = !state.lockedMinutes;
   $('lock').textContent = t('locked', { n: state.lockedMinutes });
   if (!changed('devices', [list, Math.floor(Date.now() / 60_000)])) return;
   $('kickall').replaceChildren(...(list.length > 2 ? [careful(t('kick.all'), t('kick.sure'), () => act('kick'))] : []));
-  $('sessions').replaceChildren(...list.map((s) => row(`${s.user} · ${s.device}`, [s.self && t('de.this'), t(s.watching ? 'de.watching' : 'de.idle'), t('de.since', { t: since(s.born) }), s.from].filter(Boolean).join(' · '), ...(s.self ? [] : [careful(t('kick'), t('kick.sure'), () => act('kick', { id: s.id }))]))));
+  $('sessions').replaceChildren(...list.map((s) => { const li = row(`${s.user} · ${s.device}`, [s.self && t('de.this'), s.left ? t('de.left', { t: since(s.left) }) : t(s.watching ? 'de.watching' : 'de.idle'), t('de.since', { t: since(s.born) }), s.from].filter(Boolean).join(' · '), ...(s.self ? [] : [careful(t('kick'), t('kick.sure'), () => act('kick', { id: s.id }))])); li.classList.toggle('gone', !!s.left); return li; }));
 }
 function people() {
   if (!changed('users', state.users)) return;
@@ -108,6 +108,10 @@ const stay = createStay(here);
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { touched = Date.now(); stay.hide(); if (touched - toldAt > 30_000) here(); }, true);
 setInterval(() => { const left = IDLE - (Date.now() - touched); if (left < 60_000) stay.show(Math.max(1, Math.ceil(left / 1000))); }, 5000);
 choices($('lang'), async (l) => { await speak(l); post('/prefs', { lang: l }).catch(() => {}); refresh(); });
+// Closed or gone back from: the list on the PC says so at once. Asking again a little later undoes it when this was only a reload.
+window.addEventListener('pagehide', () => navigator.sendBeacon?.('/left', ''));
+const stillHere = () => setTimeout(() => fetch('/me').catch(() => {}), 1500);
+window.addEventListener('pageshow', stillHere);
 openTab('devices');
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);

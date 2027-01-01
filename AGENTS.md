@@ -21,13 +21,13 @@ What it connects to on Windows: `api.trycloudflare.com:443` (asks for an address
 
 Other programs it starts on Windows: itself as `KnockPC.exe screen` (one for each viewer: reads the screen, sends mouse and keys), `icacls` and `whoami` (close its folder to other accounts), `rundll32 url.dll` (opens its page in the browser).
 
-What it writes: the `data` folder beside the program, and the permissions of its own folder.
+What it writes: the `data` folder beside the program, the permissions of its own folder and, on a Mac or Linux, the one key file named below.
 
 ### Worth telling the person
 
 - Cloudflare carries the traffic. It is encrypted on the way, but like any site behind Cloudflare it is decrypted at Cloudflare's servers in between.
 - The Windows file has no paid signature, so Windows warns about it. Check where it came from instead, as shown below.
-- On a Mac or Linux the account file is readable by the person's own account only (mode 600), but not encrypted. Whoever gets a copy gets the keys of the authenticator codes and the password hashes.
+- On a Mac or Linux the account file is encrypted (AES-256-GCM, `server/vault.mjs`) with a key kept in the person's own folder: `~/.config/knockpc/key`, or `~/Library/Application Support/KnockPC/key` on a Mac. A copy of the KnockPC folder alone is useless; a copy of the whole home folder is not.
 - Mac and Linux desktops are previews.
 
 ## Install
@@ -84,7 +84,7 @@ Do not read or copy `data`. Do not change `127.0.0.1` in `compose.yaml` or open 
 
 ## Remove
 
-Press **Quit** on its page and delete the folder. With Docker: `docker compose down --volumes`. Nothing else stays behind on Windows or Linux. On a Mac, also remove KnockPC from **Screen & System Audio Recording** and **Accessibility** in System Settings.
+Press **Quit** on its page and delete the folder. With Docker: `docker compose down --volumes`. On Windows nothing else stays behind. On Linux delete `~/.config/knockpc` too. On a Mac delete `~/Library/Application Support/KnockPC`, and remove KnockPC from **Screen & System Audio Recording** and **Accessibility** in System Settings.
 
 ## Work on the code
 

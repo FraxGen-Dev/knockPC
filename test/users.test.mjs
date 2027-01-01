@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { createUsers, deviceName } from '../server/users.mjs';
+import { createVault } from '../server/vault.mjs';
 
 test('the account from the first version stays, people are kept, root is protected, reset clears', () => {
   const folder = mkdtempSync(`${tmpdir()}/사용자 `), path = `${folder}/config.json`;
@@ -22,6 +23,22 @@ test('the account from the first version stays, people are kept, root is protect
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).users.length, 1);
     users.reset();
     assert.ok(!existsSync(path) && !users.root());
+  } finally { rmSync(folder, { recursive: true }); }
+});
+test('the account file says nothing without the key, and another key starts fresh', () => {
+  const folder = mkdtempSync(`${tmpdir()}/잠금 `), path = `${folder}/config.json`, mine = createVault(`${folder}/a/b/key`);
+  try {
+    writeFileSync(path, JSON.stringify({ users: [{ user: 'boss', role: 'root', access: 'control', password: { hash: 'hhh' }, totp: 'SECRET' }] }));
+    createUsers(path, mine).lockUp();
+    const text = readFileSync(path, 'utf8');
+    assert.ok(JSON.parse(text).sealed && !/boss|SECRET|hhh/.test(text));
+    if (process.platform !== 'win32') assert.equal(statSync(`${folder}/a/b/key`).mode & 0o777, 0o600);
+    assert.equal(createUsers(path, createVault(`${folder}/a/b/key`)).root().totp, 'SECRET', 'the same key, after a restart');
+    createUsers(path, mine).add({ user: 'Kim', password: {}, totp: 'K2', access: 'view' });
+    assert.ok(!readFileSync(path, 'utf8').includes('K2'));
+    const other = createUsers(path, createVault(`${folder}/other/key`));
+    assert.ok(other.foreign && !other.root() && !existsSync(path));
+    assert.equal(readFileSync(`${folder}/config-from-another-pc.json`, 'utf8').includes('SECRET'), false);
   } finally { rmSync(folder, { recursive: true }); }
 });
 test('a device name holds only known words', () => {

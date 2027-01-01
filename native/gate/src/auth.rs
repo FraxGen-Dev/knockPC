@@ -144,14 +144,14 @@ fn token() -> (String, String) { let t = base64(&random::<32>(), true); let k = 
 
 /// What a closing has to say about a sign-in that ended.
 pub struct Ended { pub user: String, pub from: String }
-pub struct Session { pub user: String, device: String, from: String, born: i64, seen: i64, pub active: i64, pub sockets: Vec<Arc<Sock>>, pub pending: Option<crate::admin::Pending> }
+pub struct Session { pub user: String, device: String, from: String, born: i64, seen: i64, pub left: Option<i64>, pub active: i64, pub sockets: Vec<Arc<Sock>>, pub pending: Option<crate::admin::Pending> }
 /// Every device signs in on its own. Kept under a hash of its token, so lookups reveal nothing about tokens.
 pub struct Sessions { pub idle: i64, all: Vec<(String, Session)> }
 impl Sessions {
     pub fn new(idle: i64) -> Self { Self { idle, all: vec![] } }
     pub fn create(&mut self, user: String, device: String, from: String) -> String {
         let (t, k) = token();
-        self.all.push((k, Session { user, device, from, born: now(), seen: now(), active: now(), sockets: vec![], pending: None }));
+        self.all.push((k, Session { user, device, from, born: now(), seen: now(), left: None, active: now(), sockets: vec![], pending: None }));
         t
     }
     /// The key of a sign-in. `touch` false: only a look, which does not keep it alive.
@@ -160,6 +160,7 @@ impl Sessions {
         let key = hex(&Sha256::digest(token?));
         let s = self.get(&key)?;
         if touch { s.seen = now(); }
+        s.left = None; // it asks for something, so a page is open
         Some(key)
     }
     pub fn get(&mut self, key: &str) -> Option<&mut Session> { self.all.iter_mut().find(|(k, _)| k == key).map(|(_, s)| s) }
@@ -181,7 +182,7 @@ impl Sessions {
     }
     pub fn list(&mut self) -> Vec<Value> {
         self.sweep();
-        self.all.iter().map(|(k, s)| json!({ "id": k[..16], "user": s.user, "device": s.device, "from": s.from, "born": s.born, "watching": !s.sockets.is_empty() })).collect()
+        self.all.iter().map(|(k, s)| json!({ "id": k[..16], "user": s.user, "device": s.device, "from": s.from, "born": s.born, "left": s.left, "watching": !s.sockets.is_empty() })).collect()
     }
     /// For the next version of this program. Only hashes of the tokens are here, so only hashes go.
     pub fn pack(&self) -> Value { self.all.iter().map(|(k, s)| json!([k, s.user, s.device, s.from, s.born, s.seen, s.active])).collect() }
@@ -189,7 +190,7 @@ impl Sessions {
         let text = |x: &Value| x.as_str().map(String::from);
         self.all = v.as_array().into_iter().flatten().filter_map(|x| {
             let key = text(&x[0]).filter(|k| k.len() == 64 && k.bytes().all(|c| c.is_ascii_hexdigit()))?;
-            Some((key, Session { user: text(&x[1])?, device: text(&x[2])?, from: text(&x[3])?, born: x[4].as_i64()?, seen: x[5].as_i64()?, active: x[6].as_i64()?, sockets: vec![], pending: None }))
+            Some((key, Session { user: text(&x[1])?, device: text(&x[2])?, from: text(&x[3])?, born: x[4].as_i64()?, seen: x[5].as_i64()?, left: None, active: x[6].as_i64()?, sockets: vec![], pending: None }))
         }).collect();
     }
     pub fn watching(&self) -> usize { self.all.iter().flat_map(|(_, s)| &s.sockets).filter(|w| !w.gone()).count() }
