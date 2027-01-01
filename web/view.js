@@ -92,6 +92,7 @@ async function picture(data) {
     view.x = stage.clientWidth / 2 - cursor.x * view.s;
     view.y = stage.clientHeight / 2 - cursor.y * view.s;
     draw();
+    if (!prefs[seen]) guide();
   } else draw();
   say('n');
 }
@@ -105,6 +106,7 @@ function status(s) {
   else halt(t(s.why === 'permission' ? 'v.permission' : 'v.locked'), me.solo && s.why !== 'permission');
 }
 function halt(why, solo) {
+  closeTour?.(); // it starts again with the next picture
   $('why').textContent = why;
   $('solo').hidden = !solo;
   $('again').hidden = !!solo;
@@ -328,14 +330,21 @@ const pageName = () => { const size = prefs.size ?? 'full'; $('page').textConten
 pageName();
 $('page').addEventListener('click', () => { $('kbd').classList.toggle('second'); pageName(); keyboard.reset(); });
 let folded = false;
-// Buttons are pictures. Their names show once, the first time on this device, and after that only to whoever points at one.
-for (const b of document.querySelectorAll('.bare')) b.title = b.textContent;
-try {
-  if (!localStorage.getItem('known')) {
-    document.body.classList.add('learn');
-    setTimeout(() => { document.body.classList.remove('learn'); try { localStorage.setItem('known', '1'); } catch { /* private mode */ } }, 8000);
-  }
-} catch { /* private mode */ }
+for (const b of document.querySelectorAll('.bare')) b.title = b.textContent; // buttons are pictures: the name is for whoever points at one
+// The first time, a short moving tour on the real screen. Again from the settings.
+const seen = withMouse ? 'seenMouse' : 'seenTouch';
+let closeTour = null;
+async function guide() {
+  if ($('tour') || watching || term) return;
+  const { tour } = await import('/tour');
+  keyboard.reset();
+  if (!$('combo').hidden) toggleFn();
+  if (folded) foldKeys(false);
+  if (!$('stop').hidden) return; // the connection went in the meantime
+  closeTour = tour({ touch: !withMouse, done: () => { if (!prefs[seen]) keepPref({ [seen]: true }); } });
+}
+$('help').hidden = watching;
+$('help').addEventListener('click', () => { $('prefs').hidden = true; guide(); });
 function foldKeys(on) { folded = on; $('fold').setAttribute('aria-pressed', !on); $('page').disabled = on; keyboard.reset(); layout(); }
 $('fold').addEventListener('click', () => foldKeys(!folded));
 function release() { keyboard.reset(); held.clear(); down.clear(); pressed.clear(); roll = null; }
@@ -382,7 +391,7 @@ const SCAN = { Escape: 1, Minus: 12, Equal: 13, Backspace: 14, Tab: 15, BracketL
 for (let i = 1; i <= 10; i++) SCAN[`F${i}`] = 58 + i;
 window.addEventListener('keydown', (e) => {
   const code = SCAN[e.code];
-  if (!code || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || term) return;
+  if (!code || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || $('tour') || term) return;
   e.preventDefault();
   down.add(code);
   say(`kd ${code}`);
