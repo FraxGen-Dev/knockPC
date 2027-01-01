@@ -31,11 +31,12 @@ const HTML = 'text/html; charset=utf-8';
 const JS = 'text/javascript; charset=utf-8';
 const CSS = 'text/css; charset=utf-8';
 /** What anyone may fetch: the look and the words. */
-export const PUBLIC = [['/style', [CSS, 'web/style.css']], ['/i18n', [JS, 'web/i18n.js']], ...LANGS.map((l) => [`/words/${l}`, [JS, `web/words/${l}.js`]])];
+export const PUBLIC = [['/style', [CSS, 'web/style.css']], ['/i18n', [JS, 'web/i18n.js']], ...LANGS.map((l) => [`/words/${l}`, [JS, `web/words/${l}.js`]]),
+  ...['latin', 'cyrillic', 'ko', 'ko-more', 'ja', 'zh'].map((f) => [`/font/${f}`, ['font/woff2', `web/font/${f}.woff2`]])];
 const COOKIE = '__Host-knockpc', KNOWN = '__Host-known', FLAGS = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 
 export const HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' data:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' data:; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
@@ -96,7 +97,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
   const isRoot = (s) => may(s).role === 'root';
   const from = (req) => String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress).replace(/[^\w.:]/g, '').slice(0, 45);
   const send = (res, status, type, body, extra = {}) => res.writeHead(status, { ...HEADERS, 'Content-Type': type, ...extra }).end(body);
-  const page = (res, type, name) => send(res, 200, type, webFile(name)); // names come from the fixed lists here, never from the request
+  const page = (res, type, name) => send(res, 200, type, webFile(name), type === 'font/woff2' ? { 'Cache-Control': 'private, max-age=604800' } : {}); // names come from the fixed lists here, never from the request
   const json = (res, status, value, extra) => send(res, status, 'application/json', JSON.stringify(value), extra);
   const sameOrigin = (req) => req.headers.origin !== undefined && req.headers.origin === origins.get(req.headers.host);
 
