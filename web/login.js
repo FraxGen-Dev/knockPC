@@ -1,7 +1,7 @@
 import { choices, lang, speak, t } from '/i18n';
 
 const $ = (id) => document.getElementById(id);
-const to = new URLSearchParams(location.search).get('to') === 'admin' ? '/admin' : '/';
+const to = new URLSearchParams(location.search).get('to') === 'admin' || location.pathname === '/admin' ? '/admin' : '/';
 let chosen = ''; // a language picked here becomes this person's own
 await speak();
 choices($('lang'), async (l) => { chosen = l; await speak(l); });
@@ -18,6 +18,7 @@ $('form').addEventListener('submit', async (e) => {
       if (chosen || !mine.prefs?.lang) await send('/prefs', { lang: lang() }).catch(() => {});
       return location.replace(mine.role === 'root' ? to : '/');
     }
+    if (res.status === 403) return location.reload(); // blocked: the PC says so itself
     const reply = await res.json().catch(() => ({}));
     $('error').textContent = reply.error === 'locked' ? t('in.locked', { n: reply.minutes }) : t(reply.error === 'wrong' ? 'in.wrong' : 'in.later');
   } catch { $('error').textContent = t('in.noReach'); }

@@ -16,7 +16,7 @@ pub fn now() -> i64 { SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).m
 pub fn small<T: Send + 'static>(run: impl FnOnce() -> T + Send + 'static) -> Option<JoinHandle<T>> { std::thread::Builder::new().stack_size(192 << 10).spawn(run).ok() }
 
 pub struct State {
-    users: store::Users, prefs: store::Prefs, sessions: auth::Sessions, known: auth::Known, limiter: auth::Limiter,
+    users: store::Users, prefs: store::Prefs, sessions: auth::Sessions, known: auth::Known, limiter: auth::Limiter, root_limiter: auth::Limiter, blocked: store::Blocked,
     steps: HashMap<String, i64>, // authenticator key -> last step used
     solo: Option<Arc<http::Sock>>,
     at: String, public: Option<String>, // this PC's own address, and the one outside
@@ -36,7 +36,7 @@ impl App {
     pub fn log(&self, e: &str, facts: Value) { self.events.log(e, facts); }
     fn status(&self) -> Value {
         let s = self.state();
-        json!({ "root": s.users.root().is_some(), "cloudflared": true, "install": "", "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(), "qr": s.public.as_deref().map(admin::qr_of) })
+        json!({ "root": s.users.root().is_some(), "cloudflared": true, "install": "", "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "qr": s.public.as_deref().map(admin::qr_of) })
     }
     /// Also works while open: the time then counts from now.
     fn set_hours(&self, next: Option<u64>) -> Result<Value, Fail> {
@@ -153,7 +153,7 @@ fn start() -> Result<(), String> {
     let url = format!("http://{}/#{key}", own.local_addr().map_err(say("port"))?);
     let app = Arc::new(App {
         url, lock: Mutex::new(Some(lock)), leaving: AtomicBool::new(false),
-        s: Mutex::new(State { users: store::Users::open(dir.join("config.json"))?, prefs: store::Prefs::open(dir.join("prefs.json"), old), sessions: auth::Sessions::new(idle), known: Default::default(), limiter: Default::default(), steps: HashMap::new(), solo: None, at, public: None, tunnel: None, problem: Value::Null, unreachable: false, hours, closes_at: None, close_soon: None }),
+        s: Mutex::new(State { users: store::Users::open(dir.join("config.json"))?, prefs: store::Prefs::open(dir.join("prefs.json"), old), sessions: auth::Sessions::new(idle), known: Default::default(), limiter: Default::default(), root_limiter: Default::default(), blocked: store::Blocked::open(dir.join("blocked.json")), steps: HashMap::new(), solo: None, at, public: None, tunnel: None, problem: Value::Null, unreachable: false, hours, closes_at: None, close_soon: None }),
         // Checked for unknown names, so the time taken tells nothing. No password leads to random bytes.
         nobody: json!({ "password": { "salt": auth::hex(&auth::random::<16>()), "hash": auth::hex(&auth::random::<32>()) }, "totp": auth::new_secret() }),
         events, slow: Mutex::new(()), waiting: AtomicUsize::new(0), open: AtomicUsize::new(0), helpers: (Mutex::new(0), Condvar::new()), dir,

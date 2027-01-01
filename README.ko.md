@@ -118,7 +118,8 @@ AI가 볼 내용은 [AGENTS.md](AGENTS.md)에 있습니다. 어디에 연결하�
 
 ## 안전한가요?
 
-- 비밀번호와 내 폰의 숫자가 **둘 다** 맞아야 들어옵니다. 여러 번 틀리면 한동안 잠깁니다.
+- 비밀번호와 내 폰의 숫자가 **둘 다** 맞아야 들어옵니다. 5번 틀린 기기는 주인이 설정에서 풀어 줄 때까지 막힙니다. 주인은 5번 틀려도 5분만 기다리면 됩니다.
+- 검색 엔진과 봇은 들어오지 말라고 막아 둡니다(`robots.txt`). 로그인하지 않으면 볼 수 있는 것도 없습니다.
 - 15분 동안 아무것도 하지 않으면 로그아웃됩니다. 1분 전에 미리 알려 줍니다.
 - 계정은 내 PC에만 저장됩니다. 사용 정보를 모으거나 보내지 않습니다.
 - 오가는 내용은 암호로 보호되며, 세계적인 인터넷 회사 [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)의 무료 통로를 거칩니다.

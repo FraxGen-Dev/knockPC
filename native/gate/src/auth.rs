@@ -125,7 +125,9 @@ pub fn check_account(form: &Value) -> Result<(String, String), Fail> {
 pub struct Limiter { fails: u32, rounds: u32, until: i64, last: i64 }
 impl Limiter {
     pub fn wait(&self, now: i64) -> i64 { (self.until - now).max(0) }
-    pub fn minutes(&self) -> i64 { (self.wait(now()) + 59_999) / 60_000 }
+    /// Root never waits longer than five minutes, however often it went wrong.
+    pub fn wait_as(&self, root: bool, now: i64) -> i64 { let w = self.wait(now); if root { w.min((self.last + 300_000 - now).max(0)) } else { w } }
+    pub fn minutes(&self, root: bool) -> i64 { (self.wait_as(root, now()) + 59_999) / 60_000 }
     pub fn fail(&mut self, now: i64) {
         if now - self.last.max(self.until) > 24 * 3600_000 { *self = Self::default(); }
         self.last = now;

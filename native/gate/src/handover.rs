@@ -47,6 +47,7 @@ fn grant(v: &Value) -> Option<knock_tunnel::Grant> {
 pub fn take_up(app: &Arc<App>, v: &Value) {
     let mut s = app.state();
     s.limiter = auth::Limiter::unpack(&v["limiter"]);
+    s.root_limiter = auth::Limiter::unpack(&v["rootLimiter"]);
     s.known = auth::Known::unpack(&v["known"]);
     s.steps = v["steps"].as_object().into_iter().flatten().filter_map(|(k, n)| Some((k.clone(), n.as_i64()?))).collect();
     if v["on"] == true {
@@ -75,7 +76,7 @@ pub fn give(app: &Arc<App>, form: &Value) -> Result<Value, Fail> {
     let all = json!({
         "word": word, "on": s.tunnel.is_some(), "closesAt": s.closes_at, "closeSoon": s.close_soon,
         "grant": g.map(|g| json!({ "id": g.id, "account": g.account, "secret": g.secret, "hostname": g.hostname })),
-        "sessions": s.sessions.pack(), "known": s.known.pack(), "limiter": s.limiter.pack(),
+        "sessions": s.sessions.pack(), "known": s.known.pack(), "limiter": s.limiter.pack(), "rootLimiter": s.root_limiter.pack(),
         "steps": s.steps.iter().map(|(k, n)| (k.clone(), json!(n))).collect::<Map<_, _>>(),
     });
     drop(s);

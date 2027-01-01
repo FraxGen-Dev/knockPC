@@ -23,7 +23,7 @@ async function refresh() {
   try { state = await ask('status'); } catch { $('error').textContent = t('v.noReach'); return; }
   $('ready').hidden = false;
   devices();
-  people();
+  people(); blocked();
   if (tab === 'history') await history();
 }
 function openTab(name) {
@@ -73,8 +73,12 @@ function people() {
       button(t('ac.renew'), () => account('renew', u.user)), careful(t('pe.remove'), t('pe.remove.sure'), () => act('remove', { user: u.user })));
   }));
 }
+function blocked() {
+  if (!changed('blocked', [state.blocked, Math.floor(Date.now() / 60_000)])) return;
+  $('blocked').replaceChildren(...(state.blocked ?? []).map((b) => row(b.device, [b.from, since(b.t)].join(' · '), button(t('bl.free'), () => act('unblock', { from: b.from })))));
+}
 let filter = 'all';
-const BAD = /bad|lost|crash|folder\.open/, IN = /^(login\.ok|logout|view|solo\.(start|end)|kick)/;
+const BAD = /^block|bad|lost|crash|folder\.open/, IN = /^(login\.ok|logout|view|solo\.(start|end)|kick)/;
 const place = (from) => (/^(127\.|::1$|::ffff:127\.)/.test(from ?? '') ? t('hi.here') : from);
 /** Start and end of looking at the screen as one line; looks less than a minute apart, as after a reload, count as one. Newest first, as it came. */
 function looks(rows) {

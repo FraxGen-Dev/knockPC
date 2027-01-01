@@ -118,7 +118,8 @@ Open **Manage users**. There you can add a person, choose **View only** or **Vie
 
 ## Is it safe?
 
-- Nobody gets in without the password **and** the code from your phone. After several wrong tries the sign-in is locked for a while.
+- Nobody gets in without the password **and** the code from your phone. A device that goes wrong 5 times is blocked until the owner unblocks it in the settings. The owner is never kept out for long: 5 wrong tries mean a wait of 5 minutes.
+- Search engines and bots are told to stay away (`robots.txt`), and without signing in there is nothing to find.
 - If you do nothing for 15 minutes you are signed out. You are told one minute before.
 - Your account is stored only on your PC. Nothing about your use is collected or sent.
 - Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.

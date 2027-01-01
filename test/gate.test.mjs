@@ -1,3 +1,7 @@
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
+import { createBlocked, place } from '../server/blocked.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -35,7 +39,7 @@ test('TOTP matches the RFC 6238 vector and refuses reuse', () => {
 });
 
 test('before login only the login page is served', () => withGate({}, async (gate) => {
-  for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin', '/admin-script', '/devices', '/layouts', '/../data/config.json', '/data/config.json']) assert.equal((await fetch(gate.url + path)).status, 404, path);
+  for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin-script', '/devices', '/layouts', '/../data/config.json', '/data/config.json']) assert.equal((await fetch(gate.url + path)).status, 404, path);
   assert.match(await (await fetch(gate.url)).text(), /data-hint="code6"/);
   assert.equal((await knock(gate, { origin: gate.url })).status, 403);
   assert.equal((await knock(gate, { origin: gate.url, cookie: 'knockpc=guess' })).status, 403);
@@ -72,7 +76,7 @@ test('five parallel failures lock it, even for the right answer', () => withGate
   await Promise.all(Array.from({ length: 5 }, () => post(gate, '/login', { ...good(), password: 'no' })));
   const res = await post(gate, '/login', good());
   assert.equal(res.status, 429);
-  assert.equal((await res.json()).minutes, 10);
+  assert.equal((await res.json()).minutes, 5);
 }));
 
 test('foreign origin, foreign host and huge bodies are refused', () => withGate({}, async (gate) => {
@@ -86,6 +90,8 @@ test('limiter doubles and sessions expire', () => {
   const l = new Limiter({ free: 1, baseMs: 100 });
   l.fail(0); assert.equal(l.waitMs(0), 100);
   l.fail(100); assert.equal(l.waitMs(100), 200);
+  const long = new Limiter({ free: 1 }); for (let i = 0; i < 6; i++) long.fail(i);
+  assert.equal(long.waitMs(5), 320 * 60_000); assert.equal(long.waitMs(5, true), 5 * 60_000, 'root');
   const s = new Sessions({ idleMs: 100, maxMs: 250 });
   const token = s.create({}, 0);
   assert.ok(s.get(token, true, 90)); assert.ok(s.get(token, true, 180)); assert.ok(s.get(token, true, 245));
@@ -205,6 +211,32 @@ test('closing the gate waits until held keys are let go', async () => {
   await gate.close();
   assert.ok(lines.includes('END'), lines.join());
 });
+
+test('a device that goes wrong five times is shut out, and stays so', () => {
+  const path = join(mkdtempSync(join(tmpdir(), '막음 ')), 'blocked.json'), at = (ip) => ({ 'cf-connecting-ip': ip }), blocked = createBlocked(path);
+  return withGate({ blocked }, async (gate) => {
+    assert.equal(await (await fetch(gate.url + '/robots.txt')).text(), 'User-agent: *\nDisallow: /\n');
+    const cookie = cookies(await post(gate, '/login', good(step() - 1), at('192.0.2.1')));
+    for (let i = 1; i <= 5; i++) assert.equal((await post(gate, '/login', { ...good(), user: 'x' }, at('192.0.2.1'))).status, i < 5 ? 401 : 403);
+    const see = async (h) => (await fetch(gate.url, { headers: h })).status;
+    assert.deepEqual([await see(at('192.0.2.1')), await see({ ...at('192.0.2.1'), cookie }), await see(at('192.0.2.2')), await see({})], [403, 200, 200, 200]);
+    assert.ok(createBlocked(path).has('192.0.2.1'));
+    blocked.free('192.0.2.1');
+    assert.equal(await see(at('192.0.2.1')), 200);
+    for (let i = 0; i < 19; i++) assert.equal(blocked.wrong('192.0.2.3', 'X', true), false);
+    assert.equal(blocked.wrong('192.0.2.3', 'X', true), true, 'even root\'s name has an end');
+    assert.deepEqual(['2001:db8::1', '2001:0DB8:0:0:5::', '::ffff:1.2.3.4', '1.2.3.4'].map(place), ['2001:db8:0:0::', '2001:db8:0:0::', '1.2.3.4', '1.2.3.4']);
+  });
+});
+
+test('wrong tries at other names never keep root out', () => withGate({}, async (gate) => {
+  for (let i = 0; i < 5; i++) await post(gate, '/login', { ...good(), user: 'nobody' });
+  assert.equal((await post(gate, '/login', { ...good(), user: 'nobody' })).status, 429);
+  assert.equal((await post(gate, '/login', good())).status, 200);
+  for (let i = 0; i < 5; i++) await post(gate, '/login', { ...good(), password: 'no' });
+  const res = await post(gate, '/login', good());
+  assert.deepEqual([res.status, await res.json()], [429, { error: 'locked', minutes: 5 }]);
+}));
 
 test('strangers cannot lock out a device that signed in before', () => withGate({}, async (gate) => {
   const now = step();

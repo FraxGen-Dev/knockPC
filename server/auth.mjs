@@ -85,7 +85,8 @@ export class Limiter {
   constructor({ free = 5, baseMs = 10 * 60_000, maxMs = 6 * 3600_000, forgetMs = 24 * 3600_000 } = {}) {
     Object.assign(this, { free, baseMs, maxMs, forgetMs, fails: 0, rounds: 0, until: 0, last: 0 });
   }
-  waitMs(now = Date.now()) { return Math.max(0, this.until - now); }
+  /** Root never waits longer than five minutes, however often it went wrong. */
+  waitMs(now = Date.now(), root = false) { return Math.max(0, (root ? Math.min(this.until, this.last + 5 * 60_000) : this.until) - now); }
   fail(now = Date.now()) {
     if (now - Math.max(this.last, this.until) > this.forgetMs) this.ok();
     this.last = now;

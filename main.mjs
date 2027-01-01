@@ -7,6 +7,7 @@ import { createControl } from './server/control.mjs';
 import { createEvents } from './server/events.mjs';
 import { createGate } from './server/gate.mjs';
 import { platform } from './server/platform/index.mjs';
+import { createBlocked } from './server/blocked.mjs';
 import { createPrefs } from './server/prefs.mjs';
 import { checkShortcuts } from './server/shortcuts.mjs';
 import { Told } from './server/told.mjs';
@@ -61,6 +62,7 @@ const old = {}; // choices from before they belonged to a person
 try { old.shortcuts = checkShortcuts(JSON.parse(readFileSync(`${data}shortcuts.json`, 'utf8'))); } catch { /* none */ }
 try { const v = Number(readFileSync(`${data}speed.txt`, 'utf8')); if (v >= 1 && v <= 10) old.speed = Math.round(v); } catch { /* none */ }
 const prefs = createPrefs(`${data}prefs.json`, old);
+const blocked = createBlocked(`${data}blocked.json`);
 const users = createUsers(configPath, createVault());
 if (users.foreign) log('foreign');
 try { users.lockUp(); } catch (e) { console.warn(`The account file could not be locked: ${e.message}`); }
@@ -80,7 +82,7 @@ const app = {
   users,
   systemUser: platform.user,
   status: () => ({ root: !!users.root(), cloudflared: !!findCloudflared(), install: platform.tunnelInstall, localUrl: gate.url, publicUrl, opening: !!tunnel && !publicUrl, hours, closesAt, problem, unreachable, watching: gate.status().watching, lockedMinutes: gate.status().lockedMinutes }),
-  adminStatus: (self) => ({ users: users.list(), sessions: gate.status().sessions.map((s) => ({ ...s, self: s.id === self })), lockedMinutes: gate.status().lockedMinutes, open: !!publicUrl, closesAt }),
+  adminStatus: (self) => ({ users: users.list(), sessions: gate.status().sessions.map((s) => ({ ...s, self: s.id === self })), blocked: blocked.list(), lockedMinutes: gate.status().lockedMinutes, open: !!publicUrl, closesAt }),
   history,
   register({ kind, ...next }) {
     const before = users.root()?.user;
@@ -112,11 +114,13 @@ const app = {
     log('reset');
     users.reset();
     prefs.reset();
+    blocked.reset();
     for (const name of ['shortcuts.json', 'speed.txt', 'settings.json']) rmSync(`${data}${name}`, { force: true });
     hours = 0;
     setTimeout(() => app.closeTunnel(), 300); // after the answer has gone out
     return { ok: true };
   },
+  unblock(from) { blocked.free(from); log('unblock', { from }); return { ok: true }; },
   unlock() { gate.unlock(); log('unlock'); return { ok: true }; },
   /** Also works while open: the time then counts from now. */
   setHours(next) {
@@ -177,7 +181,7 @@ const app = {
   },
 };
 
-const gate = await createGate({ users, prefs, app, log });
+const gate = await createGate({ blocked, users, prefs, app, log });
 const control = await createControl({ app });
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit());
 process.on('exit', () => { tunnel?.stop(); awake?.kill(); rmSync(runningPath, { force: true }); });

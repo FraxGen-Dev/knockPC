@@ -67,7 +67,7 @@ pub fn act(app: &App, key: &str, action: &str, form: &Value) -> Result<Option<Va
             let mut s = app.state();
             let mut list = s.sessions.list();
             for x in &mut list { x["self"] = (x["id"] == me).into(); }
-            json!({ "users": s.users.list(), "sessions": list, "lockedMinutes": s.limiter.minutes(), "open": s.public.is_some(), "closesAt": s.closes_at })
+            json!({ "users": s.users.list(), "sessions": list, "blocked": s.blocked.list(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "open": s.public.is_some(), "closesAt": s.closes_at })
         }
         "begin" => { let (p, answer) = begin(app, form, false)?; app.state().sessions.get(key).ok_or(Fail::Bad)?.pending = Some(p); answer }
         "confirm" => {
@@ -101,7 +101,8 @@ pub fn act(app: &App, key: &str, action: &str, form: &Value) -> Result<Option<Va
             ok
         }
         "history" => json!({ "events": app.events.history() }),
-        "unlock" => { app.state().limiter.ok(); app.log("unlock", json!({})); ok }
+        "unlock" => { { let mut s = app.state(); s.limiter.ok(); s.root_limiter.ok(); } app.log("unlock", json!({})); ok }
+        "unblock" => { let from = form["from"].as_str().ok_or(Fail::Bad)?; app.state().blocked.free(from)?; app.log("unblock", json!({ "from": from })); ok }
         "close" => { app.close_tunnel(); ok }
         "reset" => reset(app, form)?,
         _ => return Ok(None),
@@ -114,6 +115,7 @@ pub fn reset(app: &App, form: &Value) -> Result<Value, Fail> {
     let mut s = app.state();
     s.users.reset();
     s.prefs.reset();
+    s.blocked.reset();
     s.hours = 0;
     s.closes_at = None;
     for n in ["shortcuts.json", "speed.txt", "settings.json"] { let _ = std::fs::remove_file(app.dir.join(n)); }

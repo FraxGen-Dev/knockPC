@@ -11,7 +11,8 @@ KnockPC lets a person see and control **their own PC** from a phone's browser, a
 | Listens on 127.0.0.1 only; two ports chosen by the system | `native/gate/src/main.rs` (`TcpListener::bind`), `server/gate.mjs`, `server/control.mjs` |
 | Reached from outside only while remote access is on, through a Cloudflare quick tunnel with a new random address each time it is turned on | `native/tunnel/`, `server/tunnel.mjs` |
 | Before signing in, only the sign-in page and its parts are served | `public` and `one` in `native/gate/src/gate.rs`; the first tests in `native/test/program.test.mjs` |
-| Password (scrypt) and authenticator code are both needed; a code works once; 5 wrong tries lock sign-in for 10 minutes, then longer | `native/gate/src/auth.rs`, `login` in `gate.rs` |
+| An address (IPv4, or a /64 of IPv6) with 5 wrong tries, or 20 at root's name, gets nothing but a 403 until root unblocks it; devices that signed in before are exempt | `Blocked` in `native/gate/src/store.rs`, `server/blocked.mjs` |
+| Password (scrypt) and authenticator code are both needed; a code works once; 5 wrong tries lock sign-in for 10 minutes, then longer. Root is counted apart and waits 5 minutes each time, so nobody can keep it out for hours; the price is that the differing wait can reveal which name is root | `native/gate/src/auth.rs`, `login` in `gate.rs` |
 | Signed out after 15 minutes without use | `tick` in `gate.rs` |
 | Windows: the account file is locked with DPAPI, so a copy is useless on another PC or Windows account | `vault` in `native/gate/src/os.rs`, `Users` in `store.rs` |
 | No telemetry, no update check, no account with us | see the network list below |

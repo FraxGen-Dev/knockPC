@@ -8,6 +8,7 @@ import { constants, createBrotliCompress } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { Known, Limiter, Sessions, checkPassword, hashPassword, matchCode, newSecret } from './auth.mjs';
 import { DEFAULTS } from './shortcuts.mjs';
+import { SAY, createBlocked, place } from './blocked.mjs';
 import { createUsers, deviceName } from './users.mjs';
 import { createAdmin } from './admin.mjs';
 import { platform } from './platform/index.mjs';
@@ -60,7 +61,7 @@ export async function readJson(req, max = 4096) {
 
 const text = (v, max = 256) => (typeof v === 'string' && v.length <= max ? v : '');
 
-export async function createGate({ users = createUsers(), prefs = createPrefs(), app = null, log = () => {}, rdp = platform.remoteDesktop, limiter = new Limiter(), sessions = new Sessions(), port = 0, helper = platform.startHelper, idleMs = 15 * 60_000 } = {}) {
+export async function createGate({ users = createUsers(), prefs = createPrefs(), blocked = createBlocked(), app = null, log = () => {}, rdp = platform.remoteDesktop, limiter = new Limiter(), sessions = new Sessions(), port = 0, helper = platform.startHelper, idleMs = 15 * 60_000 } = {}) {
   const rootFiles = new Map([['/admin-script', [JS, 'web/admin.js']], ['/account', [JS, 'web/account.js']]]);
   const open = new Map([
     ...PUBLIC,
@@ -87,7 +88,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
   let waiting = 0;
   let solo = null; // Windows itself allows one Remote Desktop screen at a time
 
-  const known = new Known();
+  const known = new Known(), rootLimiter = new Limiter();
   const cookie = (req, name) => (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${named(req, name)}=`))?.slice(named(req, name).length + 1);
   const may = (s) => users.find(s.user) ?? { access: 'none' }; // looked up each time, so a change counts at once
   const local = (req) => origins.get(req.headers.host)?.startsWith('http:'); // this PC's own address; Safari refuses Secure cookies there
@@ -103,11 +104,13 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
 
   async function login(req, res, body) {
     const before = known.limiter(cookie(req, KNOWN));
-    const limit = before ?? limiter;
-    const wait = limit.waitMs();
+    const user = users.find(text(body.user, 64).trim()), root = user?.role === 'root';
+    const limit = before ?? (root ? rootLimiter : limiter); // wrong tries at other names never keep root out
+    const at = place(from(req)), strange = !before && req.headers['cf-connecting-ip'] !== undefined; // only what comes through the tunnel is ever blocked
+    if (strange && blocked.has(at)) return json(res, 403, { error: 'blocked' }); // blocked while this one waited its turn
+    const wait = limit.waitMs(Date.now(), root);
     if (wait) return json(res, 429, { error: 'locked', minutes: Math.ceil(wait / 60_000) });
     // Always do the slow check, so the reply time does not tell which part was wrong.
-    const user = users.find(text(body.user, 64).trim());
     const { password, totp } = user ?? nobody;
     const passOk = await checkPassword(text(body.password), password);
     const step = matchCode(totp, text(body.code), usedSteps.get(totp));
@@ -115,10 +118,15 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     if (!(user && passOk && step && users.find(user.user) === user)) {
       limit.fail();
       log('login.bad', { from: from(req), device }); // not the name: people type passwords there by mistake
+      if (strange && blocked.wrong(at, device, root)) {
+        log('block', { from: at, device });
+        return json(res, 403, { error: 'blocked' });
+      }
       return json(res, 401, { error: 'wrong' });
     }
     usedSteps.set(totp, step);
     limit.ok();
+    blocked.right(at);
     const token = sessions.create({ user: user.user, device, from: from(req) });
     log('login.ok', { user: user.user, from: from(req), device });
     json(res, 200, { ok: true }, { 'Set-Cookie': [`${named(req, COOKIE)}=${token}; ${flags(req)}`, ...(before ? [] : [`${named(req, KNOWN)}=${known.add()}; Max-Age=2592000; ${flags(req)}`])] });
@@ -128,6 +136,9 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     try {
       if (!origins.has(req.headers.host)) return send(res, 404, 'text/plain', '');
       const path = req.url.split('?')[0];
+      if (path === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nDisallow: /\n');
+      // Shut out after too many wrong tries. Someone signed in, or a device that was, goes on even from the same Wi-Fi.
+      if (req.headers['cf-connecting-ip'] !== undefined && blocked.has(place(from(req))) && !known.limiter(cookie(req, KNOWN)) && !session(req, false)) return send(res, 403, HTML, SAY);
       if (req.method === 'POST') {
         if (!sameOrigin(req)) return json(res, 403, { error: 'origin' });
         if (path === '/login') {
@@ -176,6 +187,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
       if (open.has(path)) return page(res, ...open.get(path));
       const user = session(req);
       if (path === '/') return page(res, HTML, user ? 'web/view.html' : 'web/login.html');
+      if (path === '/admin' && !user) return page(res, HTML, 'web/login.html'); // signed out meanwhile and reloaded
       if (user && path === '/me') {
         const { systemUser, windowsUser, access, role } = may(user);
         const { shortcuts = DEFAULTS, ...mine } = prefs.get(user.user);
@@ -333,13 +345,13 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     url: `http://${at}`,
     limiter,
     sessions,
-    unlock: () => limiter.ok(),
+    unlock: () => { limiter.ok(); rootLimiter.ok(); },
     endWhere: (test) => sessions.endWhere(test),
     setPublic(url) {
       for (const host of origins.keys()) if (host !== at) origins.delete(host);
       if (url) origins.set(new URL(url).host, url);
     },
-    status: () => ({ watching: wss.clients.size, sessions: sessions.list(), lockedMinutes: Math.ceil(limiter.waitMs() / 60_000) }),
+    status: () => ({ watching: wss.clients.size, sessions: sessions.list(), lockedMinutes: Math.ceil(Math.max(limiter.waitMs(), rootLimiter.waitMs(Date.now(), true)) / 60_000) }),
     async close() {
       clearInterval(sweeper);
       for (const child of helpers.keys()) child.stdin.end();

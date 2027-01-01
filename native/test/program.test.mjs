@@ -38,7 +38,8 @@ test('the program', { concurrency: 4 }, async (t) => {
   const go = (name, options, body) => t.test(name, async () => { const p = await start(options); try { await body(p); } finally { await p.stop(); } });
   await Promise.all([
     go('before sign-in only the sign-in page is served', {}, async (p) => {
-      for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin', '/admin-script', '/account', '/devices', '/layouts', '/../data/config.json', '/data/config.json', '/words/../../data/config.json']) assert.equal((await fetch(p.gate + path)).status, 404, path);
+      for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin-script', '/account', '/devices', '/layouts', '/../data/config.json', '/data/config.json', '/words/../../data/config.json']) assert.equal((await fetch(p.gate + path)).status, 404, path);
+      assert.match(await (await fetch(p.gate + '/admin')).text(), /login-script/);
       const r = await fetch(p.gate);
       assert.match(await r.text(), /data-hint="code6"/);
       for (const [n, v] of [['content-security-policy', /default-src 'none'/], ['cache-control', /no-store/], ['x-frame-options', /DENY/], ['x-content-type-options', /nosniff/]]) assert.match(r.headers.get(n), v);
@@ -60,14 +61,49 @@ test('the program', { concurrency: 4 }, async (t) => {
       assert.deepEqual(p.log().map((l) => l.e), ['login.bad', 'login.bad', 'login.bad', 'login.bad', 'login.ok', 'login.bad', 'logout']);
       assert.ok(!JSON.stringify(p.log()).includes(WORD));
     }),
-    go('five failures at once lock strangers out, not a device that signed in before', {}, async (p) => {
-      const [u] = p.users, a = await p.login(u, {}, step() - 1), known = a.set.map((c) => c.split(';')[0]).find((c) => c.startsWith('known='));
+    go('wrong tries at other names never keep root out; at root it is always five minutes', {}, async (p) => {
+      const [root] = p.users, bad = (user) => Promise.all(Array.from({ length: 5 }, () => p.post('/login', { user, password: 'y', code: '123456' })));
+      await bad('x');
+      assert.equal((await p.post('/login', { user: 'x' })).status, 429);
+      assert.equal((await p.login(root, {}, step() - 1)).status, 200, 'root comes in from a new device');
+      assert.ok((await bad(root.user)).every((r) => r.status === 401));
+      const r = await p.login(root);
+      assert.deepEqual([r.status, r.body], [429, { error: 'locked', minutes: 5 }]);
+    }),
+    go('five failures at once lock strangers out, not a device that signed in before', { users: [person('root'), person('Kim', 'user', 'view')] }, async (p) => {
+      const u = p.users[1], a = await p.login(u, {}, step() - 1), known = a.set.map((c) => c.split(';')[0]).find((c) => c.startsWith('known='));
       const all = await Promise.all(Array.from({ length: 5 }, () => p.post('/login', { user: 'x', password: 'y', code: '123456' })));
       assert.ok(all.every((r) => r.status === 401));
       const r = await p.login(u);
       assert.deepEqual([r.status, r.body], [429, { error: 'locked', minutes: 10 }]);
       assert.equal((await p.login(u, { cookie: known })).status, 200);
       assert.equal((await p.act('status')).lockedMinutes, 10);
+    }),
+    go('a device that goes wrong five times is shut out until root lets it in again', { users: [person('root'), person('Kim', 'user', 'view')] }, async (p) => {
+      const [root, kim] = p.users, at = (ip) => ({ 'cf-connecting-ip': ip }), bad = (user, ip) => p.post('/login', { user, password: 'y', code: '123456' }, at(ip)), get = (path, h) => fetch(p.gate + path, { headers: h }).then(async (r) => [r.status, await r.text()]);
+      const robots = await get('/robots.txt', {}); assert.deepEqual(robots, [200, 'User-agent: *\nDisallow: /\n']);
+      const r = await p.login(root, at('2001:db8:1:2::9'), step() - 1), R = { cookie: r.cookie }, status = async () => (await p.post('/admin/status', {}, R)).json();
+      for (let i = 1; i <= 5; i++) assert.equal((await bad('x', `2001:db8:1:2::${i}`)).status, i < 5 ? 401 : 403, `try ${i}`);
+      for (const path of ['/', '/style', '/login-script']) { const [code, text] = await get(path, at('2001:db8:1:2:ffff::1')); assert.equal(code, 403); assert.match(text, /막힌[^]*blocked/); }
+      assert.equal((await p.post('/login', p.form(root), at('2001:db8:1:2::7'))).status, 403, 'nothing gets in from there');
+      assert.equal((await get('/', { ...at('2001:db8:1:2::9'), ...R }))[0], 200, 'someone signed in goes on from the same Wi-Fi');
+      assert.equal((await get('/', { ...at('2001:db8:1:2::9'), cookie: r.cookie.split('; ').find((c) => c.startsWith('known=')) }))[0], 200, 'a device that signed in before');
+      assert.equal((await get('/', at('2001:db8:1:3::1')))[0], 200, 'another place');
+      const list = (await status()).blocked; assert.deepEqual(list.map((b) => b.from), ['2001:db8:1:2::']);
+      assert.ok(readFileSync(join(p.dir, 'blocked.json'), 'utf8').includes('2001:db8:1:2::'));
+      assert.equal((await p.post('/admin/unblock', { from: list[0].from })).status, 404, 'only root');
+      assert.equal((await p.post('/admin/unblock', { from: list[0].from }, R)).status, 200);
+      assert.equal((await get('/', at('2001:db8:1:2::1')))[0], 200);
+      assert.deepEqual((await status()).blocked, []);
+      for (let i = 0; i < 5; i++) assert.equal((await bad(root.user, '192.0.2.7')).status, 401); // at root's name: five minutes, not shut out
+      assert.equal((await bad(root.user, '192.0.2.7')).status, 429);
+      assert.equal((await get('/', at('192.0.2.7')))[0], 200);
+      for (let i = 0; i < 6; i++) await bad('x', '127.0.0.1'); // what a page of this PC sends carries no such address
+      assert.equal((await get('/', {}))[0], 200);
+    }),
+    go('what was blocked stays blocked after a restart', { files: { 'blocked.json': JSON.stringify([{ from: '192.0.2.9', device: 'X', t: 1 }]) } }, async (p) => {
+      assert.equal((await fetch(p.gate, { headers: { 'cf-connecting-ip': '192.0.2.9' } })).status, 403);
+      assert.equal((await fetch(p.gate, { headers: { 'cf-connecting-ip': '::ffff:192.0.2.9' } })).status, 403);
     }),
     go('foreign pages, foreign names, huge and twisted requests are refused', {}, async (p) => {
       const host = new URL(p.gate).host, line = (h, b = '') => `POST /login HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${p.gate}\r\n${h}\r\n\r\n${b}`;

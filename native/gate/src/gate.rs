@@ -7,6 +7,8 @@ include!(concat!(env!("OUT_DIR"), "/files.rs")); // FILES: (name, type, plain, b
 
 const JSON: &str = "application/json";
 
+const BLOCKED: &str = "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='color-scheme' content='light dark'><title>KnockPC</title><h1>KnockPC</h1><p lang='ko'>5번 넘게 틀려 막힌 기기입니다. 주인에게 풀어 달라고 하세요.</p><p lang='en'>This device was blocked after too many wrong tries. Ask the owner to unblock it.</p><p lang='ja'>まちがいが続いたため、この機器はブロックされました。持ち主に解除を頼んでください。</p><p lang='zh'>此设备因多次输错已被阻止。请联系主人解除。</p><p lang='ru'>Устройство заблокировано: слишком много ошибок. Попросите владельца снять блокировку.</p>";
+
 /// What anyone may fetch: the look and the words.
 pub fn public(path: &str) -> Option<&'static str> {
     Some(match path { "/style" => "style.css", "/i18n" => "i18n.js", "/words/ko" => "words/ko.js", "/words/en" => "words/en.js", "/words/ja" => "words/ja.js", "/words/zh" => "words/zh.js", "/words/ru" => "words/ru.js",
@@ -78,6 +80,12 @@ impl Asker<'_> {
         let (root, access) = s.users.find(&user).map_or((false, String::new()), |u| (u["role"] == "root", u["access"].as_str().unwrap_or("").into()));
         Some(Who { key, user, root, access })
     }
+    /// Shut out after too many wrong tries. Only what comes through the tunnel; someone signed in, or a device that was, goes on even from the same Wi-Fi.
+    fn blocked(&self) -> bool {
+        let Some(from) = self.req.head("cf-connecting-ip") else { return false };
+        let mut s = self.app.state();
+        s.blocked.has(&store::Blocked::place(from)) && s.known.limiter(self.cookie("known")).is_none() && s.sessions.find(self.cookie("knockpc"), false).is_none()
+    }
     fn from(&self, c: &TcpStream) -> String {
         let seen = self.req.head("cf-connecting-ip").map(String::from).or_else(|| c.peer_addr().ok().map(|a| a.ip().to_string())).unwrap_or_default();
         seen.chars().filter(|c| c.is_ascii_alphanumeric() || "_.:".contains(*c)).take(45).collect()
@@ -91,13 +99,15 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
     let yes = |c: &mut Conn| c.reply(200, JSON, "", br#"{"ok":true}"#, true);
     let Some(a) = asker(app, req) else { return blank(c, 404).and(Err(io::ErrorKind::ConnectionAborted.into())) };
     let path = req.path().to_string();
+    if path == "/robots.txt" { return c.reply(200, "text/plain", "", b"User-agent: *\nDisallow: /\n", false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
+    if a.blocked() { return c.reply(403, "text/html; charset=utf-8", "", BLOCKED.as_bytes(), false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
     if req.method == "POST" {
         if !a.same_origin() { return c.reply(403, JSON, "", br#"{"error":"origin"}"#, false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
         if path == "/login" {
             if app.waiting.fetch_add(1, SeqCst) >= 5 { app.waiting.fetch_sub(1, SeqCst); return c.reply(429, JSON, "", br#"{"error":"busy"}"#, false); } // before reading, so slow senders count too
             let (known, from, device) = (a.cookie("known").map(String::from), a.from(&c.stream), device_name(req.head("user-agent").unwrap_or("")));
-            let origin = a.origin.clone();
-            let done = c.body(req, 4096).map(|b| parse(&b).map(|form| login(app, &form, known.as_deref(), from, device)));
+            let (origin, outside) = (a.origin.clone(), req.head("cf-connecting-ip").is_some());
+            let done = c.body(req, 4096).map(|b| parse(&b).map(|form| login(app, &form, known.as_deref(), from, device, outside)));
             app.waiting.fetch_sub(1, SeqCst);
             return match done {
                 Err(e) => { let _ = c.reply(400, JSON, "", br#"{"error":"bad"}"#, false); Err(e) }
@@ -141,6 +151,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
         if let Some(name) = public(&path).or((path == "/login-script").then_some("login.js")) { return file(c, req, name); }
         let me = a.who(true);
         if path == "/" { return file(c, req, if me.is_some() { "view.html" } else { "login.html" }); }
+        if path == "/admin" && me.is_none() { return file(c, req, "login.html"); } // signed out meanwhile and reloaded
         let Some(me) = me else { return blank(c, 404) };
         let (rdp, control) = (crate::os::REMOTE_DESKTOP, me.access == "control");
         let name = match path.as_str() {
@@ -167,17 +178,26 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
     }
 }
 
+/// Who counts the wrong tries: a device that signed in before, its own; strangers share one, and those who try root another, so wrong tries at other names never keep root out.
+fn counter<'a>(s: &'a mut crate::State, known: Option<&str>, root: bool) -> &'a mut auth::Limiter {
+    let crate::State { known: devices, limiter, root_limiter, .. } = s;
+    devices.limiter(known).unwrap_or(if root { root_limiter } else { limiter })
+}
 type Signed = Result<(String, Option<String>), (u16, Value)>;
-fn login(app: &App, form: &Value, known: Option<&str>, from: String, device: String) -> Signed {
+fn login(app: &App, form: &Value, known: Option<&str>, from: String, device: String, outside: bool) -> Signed {
     let _one = app.slow.lock().unwrap(); // one at a time: parallel guesses cannot slip past the limit
     let text = |n: &str, max| form[n].as_str().filter(|v| auth::len16(v) <= max).unwrap_or("");
     let (user, from_known) = {
         let mut s = app.state();
         let from_known = s.known.limiter(known).is_some();
-        let limit = match s.known.limiter(known) { Some(l) => l.minutes(), None => s.limiter.minutes() };
+        let user = s.users.find(text("user", 64).trim()).cloned();
+        let root = user.as_ref().is_some_and(|u| u["role"] == "root");
+        let limit = counter(&mut s, known, root).minutes(root);
+        if outside && !from_known && s.blocked.has(&store::Blocked::place(&from)) { return Err((403, json!({ "error": "blocked" }))); } // blocked while this one waited its turn
         if limit > 0 { return Err((429, json!({ "error": "locked", "minutes": limit }))); }
-        (s.users.find(text("user", 64).trim()).cloned(), from_known)
+        (user, from_known)
     };
+    let root = user.as_ref().is_some_and(|u| u["role"] == "root");
     // Always do the slow check, so the reply time does not tell which part was wrong.
     let person = user.clone().unwrap_or_else(|| app.nobody.clone());
     let pass = auth::check_password(text("password", 256), &person["password"]);
@@ -186,13 +206,17 @@ fn login(app: &App, form: &Value, known: Option<&str>, from: String, device: Str
     let step = auth::match_code(totp, text("code", 16), s.steps.get(totp).copied().unwrap_or(0), now());
     let still = user.as_ref().is_some_and(|u| s.users.find(u["user"].as_str().unwrap_or("")) == Some(u));
     if !(still && pass && step > 0) {
-        if from_known { if let Some(l) = s.known.limiter(known) { l.fail(now()); } } else { s.limiter.fail(now()); }
+        counter(&mut s, known, root).fail(now());
+        let place = store::Blocked::place(&from);
+        let shut = outside && !from_known && s.blocked.wrong(&place, &device, root);
         drop(s);
         app.log("login.bad", json!({ "from": from, "device": device })); // not the name: people type passwords there by mistake
+        if shut { app.log("block", json!({ "from": place, "device": device })); return Err((403, json!({ "error": "blocked" }))); }
         return Err((401, json!({ "error": "wrong" })));
     }
     s.steps.insert(totp.into(), step);
-    if from_known { if let Some(l) = s.known.limiter(known) { l.ok(); } } else { s.limiter.ok(); }
+    counter(&mut s, known, root).ok();
+    s.blocked.right(&store::Blocked::place(&from));
     let name = person["user"].as_str().unwrap_or("").to_string();
     let token = s.sessions.create(name.clone(), device.clone(), from.clone());
     let fresh = (!from_known).then(|| s.known.add());

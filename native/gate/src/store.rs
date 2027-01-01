@@ -141,6 +141,40 @@ impl Prefs {
     pub fn reset(&mut self) { self.all.clear(); self.old.clear(); let _ = fs::remove_file(&self.path); }
 }
 
+/// Where too many wrong tries came from. Kept on disk, so turning KnockPC off and on does not let them back in.
+pub struct Blocked { path: PathBuf, all: Vec<Value>, tries: Map<String, Value> }
+impl Blocked {
+    pub fn open(path: PathBuf) -> Self { let all = read(&path).and_then(|v| v.as_array().cloned()).unwrap_or_default(); Self { path, all, tries: Map::new() } }
+    /// One home or phone gets a whole /64 of IPv6, so that is what counts as one place.
+    pub fn place(from: &str) -> String {
+        match from.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V6(a)) if a.to_ipv4_mapped().is_none() => { let s = a.segments(); format!("{}::", s[..4].iter().map(|x| format!("{x:x}")).collect::<Vec<_>>().join(":")) }
+            Ok(a) => a.to_canonical().to_string(),
+            _ => from.into(),
+        }
+    }
+    pub fn has(&self, place: &str) -> bool { self.all.iter().any(|b| b["from"] == place) }
+    pub fn list(&self) -> Value { self.all.iter().rev().cloned().collect() }
+    /// Counts a wrong try; true when this one got the place blocked. Root's name is given more room: its owner waits five minutes instead.
+    pub fn wrong(&mut self, place: &str, device: &str, root: bool) -> bool {
+        let t = crate::now();
+        self.tries.retain(|_, v| t - v[2].as_i64().unwrap_or(0) < 24 * 3600_000);
+        if self.tries.len() >= 5000 && !self.tries.contains_key(place) { self.tries.clear(); }
+        let n = |i: usize| self.tries.get(place).and_then(|v| v[i].as_i64()).unwrap_or(0);
+        let (others, all) = (n(0) + i64::from(!root), n(1) + 1);
+        if others < 5 && all < 20 { self.tries.insert(place.into(), json!([others, all, t])); return false; }
+        self.tries.remove(place);
+        if self.all.len() >= 1000 { self.all.remove(0); }
+        self.all.push(json!({ "from": place, "device": device, "t": t }));
+        let _ = self.save();
+        true
+    }
+    pub fn right(&mut self, place: &str) { self.tries.remove(place); }
+    pub fn free(&mut self, place: &str) -> Result<(), Fail> { self.all.retain(|b| b["from"] != place); self.save() }
+    fn save(&self) -> Result<(), Fail> { write(&self.path, &Value::from(self.all.clone()).to_string()) }
+    pub fn reset(&mut self) { self.all.clear(); self.tries.clear(); let _ = fs::remove_file(&self.path); }
+}
+
 /// The log: one JSON line for each event, as a code and its facts, so any language can show it. See "ev." in web/words.
 pub struct Events { path: PathBuf, older: PathBuf }
 impl Events {

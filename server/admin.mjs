@@ -33,6 +33,7 @@ export function createAdmin(app, { self = null } = {}) {
     kick: ({ id }) => app.kick(typeof id === 'string' ? (s) => s.id === id : (s) => s.id !== self),
     history: () => ({ events: app.history() }),
     unlock: () => app.unlock(),
+    unblock: ({ from }) => app.unblock(String(from)),
     close: () => app.closeTunnel(),
     reset({ word }) {
       if (word !== 'RESET') throw new Told('type-reset');

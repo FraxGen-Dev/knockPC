@@ -291,3 +291,4 @@ summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 #lost { text-align: center; } #lost p { margin: 4px 0 0; text-align: left; }
 #log li.day { padding: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--dim); border-top: 0; } #log li.day:first-child { padding-top: 12px; } #log .day + li { border-top: 0; } #log time { min-width: 64px; }
 @media (max-width: 480px) { .item#reset > div { flex-basis: 100%; } .item#reset > button { width: 100%; } }
+#shut > div { flex: 1 1 100%; } #shut .rows { margin-top: 8px; } #shut .rows:empty { display: none; } #shut .rows li:last-child { padding-bottom: 0; }
