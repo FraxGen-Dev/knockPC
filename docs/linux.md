@@ -13,7 +13,9 @@ Written for Ubuntu and Debian. Two helpers, picked each time someone connects:
 sudo apt install python3 tmux        # python3-gi as well on a PC with a desktop
 ```
 
-You also need [Node.js](https://nodejs.org/en/download) 22 or newer, and cloudflared from Cloudflare's [package repository](https://pkg.cloudflare.com/):
+The short way, in the KnockPC folder: `./install.sh`. It puts Node.js and cloudflared into `.tools` there, without a password. Then `bin/knockpc`.
+
+The long way, with your system's own packages: you need [Node.js](https://nodejs.org/en/download) 22 or newer, and cloudflared from Cloudflare's [package repository](https://pkg.cloudflare.com/):
 
 ```sh
 sudo mkdir -p --mode=0755 /usr/share/keyrings
@@ -25,7 +27,7 @@ sudo apt-get update && sudo apt-get install cloudflared
 Then, in the KnockPC folder:
 
 ```sh
-npm ci --omit=dev
+npm ci --omit=dev --ignore-scripts
 bin/knockpc
 ```
 

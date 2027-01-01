@@ -7,10 +7,10 @@
 ![Signing in on a phone, using the PC, and the shortcuts](docs/img/phone-en.png)
 
 - **Free.** Nothing to sign up for and nothing to pay.
-- **Nothing to install on the phone.** It opens in the browser you already have. Another PC or a tablet works too.
+- **No KnockPC app on the phone.** It opens in the browser you already have. Another PC or a tablet works too.
 - **Light.** The first page your phone loads is about 100 KB, smaller than a single photo. On Windows, KnockPC waits in about 9 MB of memory.
 - **One file on Windows.** Download it and double-click. No setup and nothing else to install.
-- **Locked with your own password** and the 6-digit code from an authenticator app.
+- **Locked twice:** your own password, and the 6-digit code from an authenticator app. A leaked password alone lets nobody in.
 - **A new address every time you turn it on.** An old one that leaks is useless.
 - **Several people or devices at once.**
 - **Five languages:** 한국어, English, 日本語, 中文, Русский. Each person chooses their own language and keyboard.
@@ -28,6 +28,11 @@ If you try one of the 🧪 ones, please [tell us how it went](https://github.com
 
 ## Getting started
 
+**First, you need an authenticator app on your phone.** It is a free app that shows the 6-digit code for signing in. If you already use one, keep it.
+
+- **iPhone:** use the built-in **Passwords** app (iOS 18 or later), or get [Google Authenticator](https://apps.apple.com/app/google-authenticator/id388497605).
+- **Android:** get [Google Authenticator](https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2).
+
 ### Windows
 
 1. **[Download KnockPC.exe](https://github.com/FraxGen-Dev/knockPC/releases/latest/download/KnockPC.exe)** and put it in a folder of its own.
@@ -37,11 +42,53 @@ If you try one of the 🧪 ones, please [tell us how it went](https://github.com
 
 ### Mac and Linux
 
-1. Install two free programs: [Node.js](https://nodejs.org) (version 22 or newer) and [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/), which connects your PC to the internet safely.
-2. Press the green **Code** button at the top of this page, then **Download ZIP**, and unpack it. Open a command window in that folder and type this once: `npm ci --omit=dev`
-3. On a Mac, double-click `KnockPC.command`. On Linux, run `bin/knockpc`. The page that opens shows you the rest.
+Paste these into a command window, one after another.
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git
+cd knockPC
+./install.sh
+```
+
+It gets what is needed into this folder only, and shows you what before it asks. Then double-click `KnockPC.command` on a Mac, or run `bin/knockpc` on Linux. The page that opens shows you the rest.
+
+### Docker (a Linux server)
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git
+cd knockPC
+docker compose up -d
+docker compose logs knockpc
+```
+
+Open the address it shows in a browser on that PC. With Docker the phone gets a **command window inside the container**. To see the PC's own screen, install it as above instead.
+
+### What you need beforehand
+
+| | Needed | How to get it |
+|---|---|---|
+| Phone | an authenticator app | the built-in **Passwords** app on an iPhone, Google Authenticator on Android |
+| Windows 10 or 11 (64-bit) | nothing | |
+| Mac | Apple's Command Line Tools | `xcode-select --install` |
+| | Node.js 22 or newer, cloudflared | `./install.sh` gets them |
+| Linux | python3, tmux, git, curl | `sudo apt install python3 tmux git curl` |
+| | Node.js 22 or newer, cloudflared | `./install.sh` gets them |
+| Docker | Docker with Compose | [Install Docker](https://docs.docker.com/engine/install/) |
 
 More help: [Mac](docs/mac.md) · [Linux with a desktop](docs/linux-desktop.md) · [Linux server](docs/linux.md)
+
+## Let your AI check and install it
+
+Paste this to the AI you use.
+
+```text
+I want to install https://github.com/FraxGen-Dev/knockPC on my PC.
+First read AGENTS.md and check what it says against the actual code.
+Tell me about any risk in plain words, and install it only after I agree.
+I will enter the password, the QR code and the 6-digit code myself.
+```
+
+What the AI needs is in [AGENTS.md](AGENTS.md): what KnockPC connects to, what it keeps, and where in the code to look.
 
 ## Using it on the phone
 
@@ -73,10 +120,11 @@ Open **Users and history**. There you can add a person, choose **View only** or 
 
 - Nobody gets in without the password **and** the code from your phone. After several wrong tries the sign-in is locked for a while.
 - If you do nothing for 15 minutes you are signed out. You are told one minute before.
-- Your account is stored only on your PC.
+- Your account is stored only on your PC. Nothing about your use is collected or sent.
 - Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.
 - Use it only on PCs that are yours. For a work PC, ask first.
-- Never share the `data` folder. Your account is in it.
+- On Windows the account file is locked to this PC. Someone who takes the whole folder cannot open it on another one.
+- A Windows PC does not show its own screen to itself. Opened there, you can only manage people.
 
 ## Questions
 
@@ -85,6 +133,8 @@ Open **Users and history**. There you can add a person, choose **View only** or 
 **The phone cannot connect.** Check that the PC is on, connected to the internet, and that remote access is on. Scan the newest QR code, because the address changes.
 
 **How do I update?** (Windows, from 3.0.2 on) Leave KnockPC running and put the new file in the same folder; if the name is taken, choose *Keep both files*. Double-click the new one: the address and everyone's sign-in carry on. Then delete the old file.
+
+**Can I move KnockPC to another PC?** Accounts do not move. Download it there and start fresh.
 
 **The PC is locked.** On Windows, press **Open with the Windows password**.
 

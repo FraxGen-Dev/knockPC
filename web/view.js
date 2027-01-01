@@ -11,6 +11,7 @@ await speak(prefs.lang);
 const watching = me.access === 'view'; // may look, not touch; the PC enforces it too
 const stage = $('stage'), canvas = $('screen'), paint = canvas.getContext('2d', { alpha: false });
 let ws = null, asleep = false, started = false;
+let home = false; // this page is open on the very PC it would show
 let inside = false; // looking at the PC, rather than waiting in the lobby
 const keepInside = (on) => { try { if (on) sessionStorage.setItem('inside', '1'); else sessionStorage.removeItem('inside'); } catch { /* private mode */ } }; // going back from another page returns to where one was
 const barColor = () => { document.querySelector('meta[name=theme-color]').content = !inside && matchMedia('(prefers-color-scheme: light)').matches ? '#f4f5f6' : '#16181a'; }; // the phone's own bar around the page
@@ -132,11 +133,12 @@ function connect() {
   $('stop').hidden = true;
   note(t('v.connecting'), 8000);
   started = false;
+  const word = mark();
   const mine = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/view`);
   ws = mine;
   mine.binaryType = 'arraybuffer';
   heard = performance.now();
-  mine.onopen = () => { heard = performance.now(); if (watching) note(t('v.viewOnly'), 3000); else $('note').hidden = true; say('n'); say('n'); };
+  mine.onopen = () => { heard = performance.now(); if (watching) note(t('v.viewOnly'), 3000); else $('note').hidden = true; if (word) say(`i ${word}`); say('n'); say('n'); };
   mine.onmessage = (e) => {
     heard = performance.now();
     const kind = new Uint8Array(e.data, 0, 1)[0];
@@ -146,10 +148,11 @@ function connect() {
     if (kind === 2) status(JSON.parse(new TextDecoder().decode(new Uint8Array(e.data, 1))));
     else painting = painting.then(() => picture(e.data)).catch((x) => { console.warn(x); say('n'); });
   };
-  mine.onclose = async () => {
+  mine.onclose = async (e) => {
     if (ws !== mine) return;
     ws = null;
     release();
+    if (e.code === 4001) { home = true; return lobby(); }
     const still = await fetch('/me').catch(() => null);
     if (still?.status === 404) { // signed out; any other error comes from the tunnel
       try { sessionStorage.setItem('why', '1'); } catch { /* private mode */ }
@@ -159,6 +162,15 @@ function connect() {
     if (tries < 3) { note(t('v.retry'), 8000); setTimeout(() => { if (!ws && inside) connect(); }, 700 * 2 ** tries++); return; }
     halt(t(still?.ok ? 'v.dropped' : 'v.noReach'), false);
   };
+}
+
+/** A word in the title for a few seconds: a PC that finds it among its own windows is being asked to show itself. */
+function mark() {
+  if (me.system !== 'windows') return '';
+  const word = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join(''), title = `KnockPC ${word}`;
+  document.title = title;
+  setTimeout(() => { if (document.title === title) document.title = 'KnockPC'; }, 10_000);
+  return word;
 }
 
 // A phone that changed networks may hold a dead connection without being told.
@@ -637,6 +649,9 @@ document.addEventListener('visibilitychange', () => {
 });
 /** The waiting room: signed in, but not connected to the PC's screen. Coming back takes one press. */
 function lobby() {
+  $('lobbyGo').hidden = home;
+  $('lobbyHere').hidden = !home;
+  try { if (home) sessionStorage.setItem('home', '1'); } catch { /* private mode */ }
   inside = false;
   keepInside(false);
   asleep = false;
@@ -675,4 +690,10 @@ $('lobbyAdmin').hidden = me.role !== 'root';
 $('lobbyGo').addEventListener('click', enter);
 $('lobbyOut').addEventListener('click', () => { $('lobbyOut').disabled = true; leave(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted && inside) { tries = 0; connect(); } }); // taken out of the browser's memory: its connection is long gone
-if (location.hash === '#go' || wasInside()) enter(); else lobby(); // asked for the screen itself, as from the management page
+for (const ms of withMouse && me.system === 'windows' ? [120, 350] : []) { // a screen showing itself never ends, so there it is not offered
+  const word = mark();
+  await new Promise((r) => setTimeout(r, ms));
+  home = !!(await post('/here', { word }).then((r) => r.json()).catch(() => null))?.here;
+  if (home) break;
+}
+if (!home && (location.hash === '#go' || wasInside())) enter(); else lobby(); // asked for the screen itself, as from the management page

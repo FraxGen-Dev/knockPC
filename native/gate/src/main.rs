@@ -163,6 +163,8 @@ fn start() -> Result<(), String> {
     small(move || gate::serve(a, front)).ok_or("no thread")?;
     small(move || control::serve(b, own, key)).ok_or("no thread")?;
     if let Some(v) = had { handover::take_up(&app, &v); }
+    if app.state().users.foreign { app.log("foreign", json!({})); }
+    app.state().users.lock_up(); // last: until here an older one may have to go on with the file as it was
     show(&app.url);
     app.clock();
     Ok(())

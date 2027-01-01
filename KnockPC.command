@@ -1,12 +1,12 @@
 #!/bin/bash
 # Double click to start KnockPC on a Mac. It keeps running after this window is closed.
 cd "$(dirname "$0")" || exit 1
-PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+PATH="$PWD/.tools/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 stop() { echo; echo "$1"; echo; read -r -p "Press Enter to close this window. " _; exit 1; }
 
-command -v node >/dev/null 2>&1 || stop "Node.js 22 or later is needed: https://nodejs.org (or: brew install node)"
-[ -d node_modules ] || stop "Run  npm ci  in this folder first: $(pwd)"
+command -v node >/dev/null 2>&1 || stop "Node.js 22 or later is needed. In this folder run:  ./install.sh"
+[ -d node_modules ] || stop "First run  ./install.sh  in this folder: $(pwd)"
 
 umask 077
 mkdir -p data || stop "This folder cannot be written to. Move it somewhere in your home folder."

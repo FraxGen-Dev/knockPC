@@ -6,8 +6,8 @@ Status: written without a Mac. The CI workflow compiles and tests what needs no 
 
 1. macOS 13 or later, Apple silicon or Intel.
 2. Apple's Command Line Tools: `xcode-select --install`.
-3. Node.js 22 or later, and `brew install cloudflared`.
-4. `npm ci` in the program folder, then double click `KnockPC.command`. A downloaded zip is quarantined by Gatekeeper: allow it under System Settings > Privacy & Security ("Open Anyway"). A `git clone` is not.
+3. `./install.sh` in the program folder. It puts Node.js and cloudflared into `.tools` there. (Or bring your own Node.js 22 or later and `brew install cloudflared`, then `npm ci --omit=dev`.)
+4. Double click `KnockPC.command`. A downloaded zip is quarantined by Gatekeeper: allow it under System Settings > Privacy & Security ("Open Anyway"). A `git clone` is not.
 5. Turn **KnockPC** on under System Settings > Privacy & Security, in both **Screen & System Audio Recording** and **Accessibility**. Reload the page on the phone.
 
 ## How the permissions are kept

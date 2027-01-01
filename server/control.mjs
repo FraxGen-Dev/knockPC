@@ -16,6 +16,8 @@ export async function createControl({ app, port = 0 }) {
   const key = randomBytes(24).toString('base64url');
   const pages = new Map([...PUBLIC, ['/', ['text/html; charset=utf-8', 'web/control.html']], ['/script', ['text/javascript; charset=utf-8', 'web/control.js']], ['/account', ['text/javascript; charset=utf-8', 'web/account.js']]]);
   const setup = createAdmin(app);
+  const at = process.env.KNOCKPC_OWNER_LISTEN; // only inside a container (see Dockerfile), which has no other way to its 127.0.0.1
+  if (at && !/^[\d.]+:\d{1,5}$/.test(at)) throw new Error('KNOCKPC_OWNER_LISTEN must look like 0.0.0.0:7777');
   let host = '';
 
   const actions = {
@@ -50,7 +52,7 @@ export async function createControl({ app, port = 0 }) {
       if (!res.headersSent) send(400, 'application/json', JSON.stringify(reply(e)));
     }
   });
-  await new Promise((ok, no) => server.once('error', no).listen(port, '127.0.0.1', ok));
+  await new Promise((ok, no) => server.once('error', no).listen(at ? Number(at.split(':')[1]) : port, at ? at.split(':')[0] : '127.0.0.1', ok));
   host = `127.0.0.1:${server.address().port}`;
   // The key sits after '#', so it is never sent in a request line.
   return { url: `http://${host}/#${key}`, close: () => { server.close(); server.closeAllConnections(); } };

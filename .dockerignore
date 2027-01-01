@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!main.mjs
+!LICENSE
+!server
+!web
+!helper

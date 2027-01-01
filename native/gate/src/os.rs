@@ -62,6 +62,44 @@ mod here {
             ok
         }
     }
+    /// Windows locks this with a key that stays with this Windows account on this PC: a copy taken elsewhere cannot be opened.
+    fn vault(data: &[u8], open: bool) -> Option<Vec<u8>> {
+        use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
+        let given = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        let (none, quiet) = (std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN);
+        // Safety: both blobs live through the call, and what Windows hands back is copied before it is freed.
+        unsafe {
+            let ok = if open { CryptUnprotectData(&given, std::ptr::null_mut(), none as *const _, none as *const _, none as *const _, quiet, &mut out) } else { CryptProtectData(&given, std::ptr::null(), none as *const _, none as *const _, none as *const _, quiet, &mut out) };
+            if ok == 0 || out.pbData.is_null() { return None; }
+            let text = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            LocalFree(out.pbData as _);
+            Some(text)
+        }
+    }
+    pub fn seal(data: &[u8]) -> Option<Vec<u8>> { vault(data, false) }
+    pub fn unseal(data: &[u8]) -> Option<Vec<u8>> { vault(data, true) }
+    #[cfg(test)]
+    #[test]
+    fn sealed() {
+        let a = seal(b"secret words").unwrap();
+        assert!(!a.windows(6).any(|w| w == b"secret") && unseal(&a).as_deref() == Some(b"secret words"));
+        let mut b = a.clone(); let n = b.len(); b[n - 1] ^= 1;
+        assert!(unseal(&b).is_none() && unseal(b"").is_none());
+    }
+    /// Whether a window on this PC carries this word in its title: then the page showing the PC is open on the PC itself.
+    pub fn titled(word: &str) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowTextW, IsWindowVisible};
+        let (mut w, mut text, none) = (std::ptr::null_mut(), [0u16; 256], std::ptr::null_mut());
+        for _ in 0..20_000 { // windows come and go while we look
+            w = unsafe { FindWindowExW(none, w, std::ptr::null(), std::ptr::null()) };
+            if w.is_null() { return false; }
+            if unsafe { IsWindowVisible(w) } == 0 { continue; }
+            let n = unsafe { GetWindowTextW(w, text.as_mut_ptr(), 256) };
+            if n > 0 && String::from_utf16_lossy(&text[..n as usize]).contains(word) { return true; }
+        }
+        false
+    }
     pub fn local_time(date: &str, time: &str) -> Option<i64> {
         let n = |s: &str| s.split(['-', ':']).map(|x| x.parse::<u16>().ok()).collect::<Option<Vec<_>>>().filter(|v| v.len() == 3);
         let (d, t) = (n(date)?, n(time)?);
@@ -115,6 +153,9 @@ mod here {
     pub fn browse(url: &str) { println!("KnockPC owner page: {url}"); }
     pub fn awake(_want: bool) {}
     pub fn remote_desktop_runs() -> bool { false }
+    pub fn titled(_: &str) -> bool { false }
+    pub fn seal(data: &[u8]) -> Option<Vec<u8>> { Some(data.to_vec()) }
+    pub fn unseal(data: &[u8]) -> Option<Vec<u8>> { Some(data.to_vec()) }
     pub fn local_time(_: &str, _: &str) -> Option<i64> { None }
     pub fn close_folder(dir: &Path, _: &Path) -> &'static str {
         let Ok(m) = std::fs::metadata(dir) else { return "open" };

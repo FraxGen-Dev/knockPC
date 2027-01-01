@@ -7,10 +7,10 @@
 ![폰에서 로그인하고, PC를 쓰고, 단축키를 연 모습](docs/img/phone-ko.png)
 
 - **무료입니다.** 가입할 곳도, 낼 돈도 없습니다.
-- **폰에는 아무것도 깔지 않습니다.** 쓰던 인터넷 브라우저로 열립니다. 태블릿이나 다른 PC에서도 됩니다.
+- **폰에 KnockPC를 깔지 않습니다.** 쓰던 인터넷 브라우저로 열립니다. 태블릿이나 다른 PC에서도 됩니다.
 - **가볍습니다.** 폰이 받는 첫 화면은 사진 한 장보다도 작은 약 100KB입니다. 윈도우에서는 기다리는 동안 메모리를 약 9MB만 씁니다.
 - **윈도우는 파일 하나면 됩니다.** 받아서 두 번 누르세요. 설치도, 따로 깔 것도 없습니다.
-- **내 비밀번호로 잠급니다.** 인증 앱에 보이는 숫자 6자리도 함께 넣어야 열립니다.
+- **두 겹으로 잠급니다.** 내 비밀번호와, 인증 앱에 보이는 숫자 6자리를 함께 넣어야 열립니다. 비밀번호가 새어 나가도 남이 들어올 수 없습니다.
 - **주소가 켤 때마다 바뀝니다.** 예전 주소가 새어 나가도 쓸 수 없습니다.
 - **여러 명, 여러 기기가 함께** 볼 수 있습니다.
 - **다섯 나라 말:** 한국어, English, 日本語, 中文, Русский. 사람마다 언어와 키보드를 따로 고릅니다.
@@ -28,6 +28,11 @@
 
 ## 시작하기
 
+**먼저 폰에 인증 앱이 하나 있어야 합니다.** 로그인할 때 쓰는 숫자 6자리를 보여 주는 무료 앱입니다. 이미 쓰는 것이 있으면 그대로 쓰세요.
+
+- **아이폰:** 들어 있는 **암호** 앱(iOS 18 이상)을 쓰거나, [Google Authenticator](https://apps.apple.com/app/google-authenticator/id388497605)를 받습니다.
+- **안드로이드:** [Google Authenticator](https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2)를 받습니다.
+
 ### 윈도우
 
 1. **[KnockPC.exe 내려받기](https://github.com/FraxGen-Dev/knockPC/releases/latest/download/KnockPC.exe)**를 누르고, 받은 파일을 새 폴더에 넣습니다.
@@ -37,11 +42,53 @@
 
 ### 맥과 리눅스
 
-1. 무료 프로그램 두 개를 깝니다. [Node.js](https://nodejs.org)(22 이상)와, PC를 인터넷에 안전하게 이어 주는 [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)입니다.
-2. 이 페이지 위쪽의 초록색 **Code** 버튼을 누르고 **Download ZIP**을 눌러 받은 뒤 압축을 풉니다. 그 폴더에서 명령창을 열고 `npm ci --omit=dev`를 한 번만 적습니다.
-3. 맥은 `KnockPC.command`를 두 번 누르고, 리눅스는 `bin/knockpc`를 실행합니다. 열리는 화면이 나머지를 알려 줍니다.
+명령창에 차례로 붙여 넣으세요.
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git
+cd knockPC
+./install.sh
+```
+
+필요한 것을 이 폴더 안에만 받고, 무엇을 받는지 먼저 보여 준 뒤 물어봅니다. 끝나면 맥은 `KnockPC.command`를 두 번 누르고, 리눅스는 `bin/knockpc`를 실행합니다. 열리는 화면이 나머지를 알려 줍니다.
+
+### 도커 (리눅스 서버)
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git
+cd knockPC
+docker compose up -d
+docker compose logs knockpc
+```
+
+마지막 줄에 나온 주소를 그 PC의 브라우저로 엽니다. 도커로 켜면 폰에는 **도커 안의 명령창**이 나옵니다. PC 화면을 그대로 보려면 위의 방법으로 까세요.
+
+### 미리 있어야 하는 것
+
+| | 있어야 하는 것 | 어떻게 갖추나요 |
+|---|---|---|
+| 폰 | 인증 앱 | 아이폰은 들어 있는 **암호** 앱, 안드로이드는 Google Authenticator |
+| 윈도우 10, 11 (64비트) | 없음 | |
+| 맥 | Apple 명령어 도구 | `xcode-select --install` |
+| | Node.js 22 이상, cloudflared | `./install.sh`가 받아 줍니다 |
+| 리눅스 | python3, tmux, git, curl | `sudo apt install python3 tmux git curl` |
+| | Node.js 22 이상, cloudflared | `./install.sh`가 받아 줍니다 |
+| 도커 | Docker와 Compose | [Docker 설치](https://docs.docker.com/engine/install/) |
 
 더 자세한 도움말(영어): [맥](docs/mac.md) · [화면이 있는 리눅스](docs/linux-desktop.md) · [리눅스 서버](docs/linux.md)
+
+## AI에게 점검과 설치를 맡기려면
+
+쓰는 AI에게 이 글을 그대로 붙여 넣으세요.
+
+```text
+https://github.com/FraxGen-Dev/knockPC 를 내 PC에 깔고 싶어.
+먼저 AGENTS.md를 읽고, 거기 적힌 말이 맞는지 실제 코드로 확인해 줘.
+위험한 점이 있으면 쉬운 말로 알려 주고, 내가 좋다고 하면 그때 설치해 줘.
+비밀번호와 QR 코드, 6자리 숫자는 내가 직접 넣을게.
+```
+
+AI가 볼 내용은 [AGENTS.md](AGENTS.md)에 있습니다. 어디에 연결하는지, 무엇을 저장하는지, 코드의 어디를 보면 되는지 적어 두었습니다.
 
 ## 폰에서 쓰는 법
 
@@ -73,10 +120,11 @@
 
 - 비밀번호와 내 폰의 숫자가 **둘 다** 맞아야 들어옵니다. 여러 번 틀리면 한동안 잠깁니다.
 - 15분 동안 아무것도 하지 않으면 로그아웃됩니다. 1분 전에 미리 알려 줍니다.
-- 계정은 내 PC에만 저장됩니다.
+- 계정은 내 PC에만 저장됩니다. 사용 정보를 모으거나 보내지 않습니다.
 - 오가는 내용은 암호로 보호되며, 세계적인 인터넷 회사 [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/)의 무료 통로를 거칩니다.
 - 내 PC에서만 쓰세요. 회사 PC라면 먼저 허락을 받으세요.
-- `data` 폴더는 아무에게도 주지 마세요. 내 계정이 들어 있습니다.
+- 윈도우에서는 계정 파일을 이 PC에서만 열리게 잠가 둡니다. 누가 폴더를 통째로 가져가도 다른 PC에서는 열 수 없습니다.
+- 윈도우에서는 KnockPC가 켜진 바로 그 PC로 들어오면 자기 화면을 열지 않습니다. 그 PC에서는 사용자 관리만 할 수 있습니다.
 
 ## 자주 묻는 것
 
@@ -85,6 +133,8 @@
 **폰에서 연결이 안 돼요.** PC가 켜져 있고 인터넷이 되는지, 원격 접속이 켜져 있는지 보세요. 주소가 바뀌므로 지금 보이는 QR 코드를 다시 찍으세요.
 
 **새 버전으로 바꾸려면요?** (윈도우, 3.0.2부터) KnockPC를 켜 둔 채로 새 파일을 같은 폴더에 넣습니다. 이름이 겹치면 *두 파일 모두 유지*를 고르세요. 새 파일을 두 번 누르면 주소와 로그인이 그대로 이어집니다. 그 뒤에 옛 파일을 지우면 됩니다.
+
+**KnockPC를 다른 PC로 옮기려면요?** 계정은 옮겨지지 않습니다. 새 PC에서 받아 처음부터 만드세요.
 
 **PC가 잠겨 있어요.** 윈도우라면 **윈도우 비밀번호로 열기**를 누르세요.
 

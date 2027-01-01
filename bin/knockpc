@@ -4,13 +4,15 @@ set -eu
 umask 077
 self=$(readlink -f -- "$0")
 app=$(dirname -- "$(dirname -- "$self")")
+[ ! -d "$app/.tools/bin" ] || PATH="$app/.tools/bin:$PATH" # from install.sh
+export PATH
 node=${KNOCKPC_NODE:-$(command -v node || true)}
 if [ -z "$node" ] || ! "$node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
-  echo 'KnockPC needs Node.js 22 or newer: https://nodejs.org/en/download' >&2
+  echo "KnockPC needs Node.js 22 or newer. To get it: $app/install.sh" >&2
   exit 1
 fi
 if [ ! -d "$app/node_modules/ws" ]; then
-  echo "First run: cd '$app' && npm ci --omit=dev" >&2
+  echo "First run: $app/install.sh" >&2
   exit 1
 fi
 cd -- "$app"

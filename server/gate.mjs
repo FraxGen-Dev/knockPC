@@ -266,6 +266,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     ws.on('message', (data, binary) => {
       if (ws.readyState !== ws.OPEN) return; // signed out: nothing more goes through
       const line = binary ? '' : data.toString('latin1');
+      if (/^i [0-9a-f]{12}$/.test(line)) return; // only the Windows program looks for itself
       if (!isCommand(line)) return ws.close(1008);
       if (line !== 'n') user.active = Date.now();
       if (may(user).access !== 'control' && line !== 'n' && line !== 's' && line[0] !== 'z') return; // watching only

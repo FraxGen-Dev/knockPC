@@ -18,24 +18,41 @@ pub fn write(path: &Path, text: &str) -> Result<(), Fail> {
 }
 pub fn read(path: &Path) -> Option<Value> { serde_json::from_slice(&fs::read(path).ok()?).ok() }
 
-pub struct Users { path: PathBuf, all: Vec<Value> }
+/// The file is locked by the system where it can (see `seal` in os.rs): it holds the keys of the authenticator apps.
+pub struct Users { path: PathBuf, all: Vec<Value>, bare: bool, pub foreign: bool }
 impl Users {
     /// An unreadable file stops the program rather than letting anyone set up a new root over it.
     pub fn open(path: PathBuf) -> Result<Self, String> {
+        let (mut bare, mut foreign) = (false, false);
         let all = match fs::read(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
             Err(e) => return Err(e.to_string()),
             Ok(b) => {
                 let mut v: Value = serde_json::from_slice(&b).map_err(|e| format!("config.json: {e}"))?;
+                bare = !v["sealed"].is_string();
+                if let Some(s) = v["sealed"].as_str() {
+                    match crate::auth::unhex(s).and_then(|b| crate::os::unseal(&b)) {
+                        Some(b) => v = serde_json::from_slice(&b).map_err(|e| format!("config.json: {e}"))?,
+                        // Made on another PC or by another Windows account: nobody can sign in with it here. Kept aside, and this PC starts fresh.
+                        None => { fs::rename(&path, path.with_file_name("config-from-another-pc.json")).map_err(|e| e.to_string())?; foreign = true; v = json!({ "users": [] }); }
+                    }
+                }
                 if let Some(list) = v["users"].as_array_mut() { std::mem::take(list) }
                 else if v["user"].is_string() { v["role"] = "root".into(); v["access"] = "control".into(); v["made"] = now().into(); vec![v] } // the first version had one account
                 else { return Err("config.json holds no account".into()); }
             }
         };
         if all.iter().any(|u| !u["user"].is_string() || !u["totp"].is_string()) { return Err("config.json is damaged".into()); }
-        Ok(Self { path, all })
+        Ok(Self { path, all, bare, foreign })
     }
-    fn save(&mut self, next: Vec<Value>) -> Result<(), Fail> { write(&self.path, &serde_json::to_string_pretty(&json!({ "users": next })).unwrap_or_default())?; self.all = next; Ok(()) }
+    fn save(&mut self, next: Vec<Value>) -> Result<(), Fail> {
+        let text = json!({ "users": next }).to_string();
+        write(&self.path, &json!({ "sealed": crate::auth::hex(&crate::os::seal(text.as_bytes()).ok_or(Fail::Server)?) }).to_string())?;
+        (self.all, self.bare) = (next, false);
+        Ok(())
+    }
+    /// A file from before it was locked.
+    pub fn lock_up(&mut self) { if self.bare { let _ = self.save(self.all.clone()); } }
     pub fn find(&self, name: &str) -> Option<&Value> { let n = plain(name); self.all.iter().find(|u| plain(u["user"].as_str().unwrap_or("")) == n) }
     pub fn root(&self) -> Option<&Value> { self.all.iter().find(|u| u["role"] == "root") }
     /// Without anything secret.

@@ -16,6 +16,7 @@ const me = await fetch('/me').then((r) => (r.ok ? r.json() : null)).catch(() => 
 if (!me) leave();
 await speak(me?.prefs.lang);
 
+try { $('toPc').hidden = location.protocol === 'http:' || !!sessionStorage.getItem('home'); } catch { /* private mode */ } // on the PC itself there is nothing to go and see
 let state = { users: [], sessions: [] }, tab = 'devices', editing = false;
 async function refresh() {
   if (editing) return;

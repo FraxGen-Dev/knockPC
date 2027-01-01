@@ -30,3 +30,50 @@ jobs:
       - run: npm test
       - if: runner.os == 'Linux'
         run: python3 test/desktop.test.py
+
+  # What the README tells people to do, done on clean machines.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./install.sh --yes
+      - run: .tools/bin/node --version && .tools/bin/cloudflared --version
+      - name: Start it and open the owner page
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y tmux
+          KNOCKPC_NO_BROWSER=1 bin/knockpc > out.txt 2>&1 &
+          for i in $(seq 1 40); do grep -q 'http://127' out.txt && break; sleep 0.5; done
+          cat out.txt | sed 's/#.*/#.../'
+          url=$(grep -o 'http://127[^#]*' out.txt | head -1)
+          curl -fsS "$url" | grep -q KnockPC
+      - name: A changed download is refused
+        run: |
+          sed 's/_sum=[0-9a-f]\{8\}/_sum=00000000/' install.sh > wrong.sh && chmod +x wrong.sh
+          if ./wrong.sh --yes; then exit 1; fi
+          test -x .tools/bin/node # what was there stays
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose up -d --build
+      - name: The owner page answers on this PC, asks for its key, and a second start keeps going
+        run: |
+          page() { for i in $(seq 1 40); do docker compose logs --no-log-prefix knockpc | grep -o 'http://127.0.0.1:7777/#.*' | tail -1 | grep . && return; sleep 0.5; done; docker compose logs; exit 1; }
+          url=$(page); key=${url#*#}
+          ask() { curl -s -o out.json -w '%{http_code}' -X POST -H 'origin: http://127.0.0.1:7777' -H "x-key: $1" -d '{}' http://127.0.0.1:7777/do/status; }
+          curl -fsS http://127.0.0.1:7777/ | grep -q KnockPC
+          test "$(ask wrong)" = 403
+          test "$(ask "$key")" = 200 && grep -q '"cloudflared":true' out.json
+          docker compose exec -T knockpc sh -c 'test "$(id -u)" != 0 && python3 --version && tmux -V && touch data/x ~/x'
+          docker compose restart && sleep 3 && page >/dev/null && docker compose exec -T knockpc test -f data/x

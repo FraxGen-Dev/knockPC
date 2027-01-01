@@ -142,7 +142,9 @@ test('the program', { concurrency: 4 }, async (t) => {
       assert.equal((await p.post('/login', { user: 'lee', password: 'abcdefghij', code: codeAt(totp, step()) })).status, 200);
       assert.equal((await p.post('/login', { user: 'lee', password: 'abcdefghij', code: codeAt(root.totp, step() + 1) })).status, 401, "another's code");
       assert.equal((await admin('remove', { user: 'Lee' }))[0], 200);
-      assert.equal(JSON.parse(readFileSync(join(p.dir, 'config.json'))).users.length, 2);
+      assert.equal((await admin('status'))[1].users.length, 2);
+      const kept = readFileSync(join(p.dir, 'config.json'), 'utf8');
+      assert.ok(JSON.parse(kept).sealed && !kept.includes(root.totp) && !/totp|root/.test(kept), 'the account file can be read');
       assert.equal((await admin('kick'))[0], 200);
       assert.equal((await admin('status'))[1].sessions.length, 1);
       assert.ok((await admin('history'))[1].events.some((e) => e.e === 'user.add'));
@@ -191,6 +193,10 @@ test('the program', { concurrency: 4 }, async (t) => {
       const p = await start({ users: null, files: { 'config.json': '{"users": [' } });
       assert.equal(p.url, ''); assert.equal(await p.gone, 1);
       assert.equal(readFileSync(join(p.dir, 'config.json'), 'utf8'), '{"users": ['); rmSync(p.dir, { recursive: true, force: true });
+    }),
+    go('an account file from another PC opens nothing, and is kept', { users: null, files: { 'config.json': JSON.stringify({ sealed: '01000000d08c9ddf0115d1118c7a00c04fc297eb00' }) } }, async (p) => {
+      assert.equal((await p.act('status')).root, false);
+      assert.ok(existsSync(join(p.dir, 'config-from-another-pc.json')) && !existsSync(join(p.dir, 'config.json')));
     }),
     go('packed pages are the same pages', {}, async (p) => {
       const get = (enc) => new Promise((ok) => http.get(`${p.gate}/style`, { headers: { 'accept-encoding': enc } }, (r) => { const b = []; r.on('data', (d) => b.push(d)).on('end', () => ok([r.headers['content-encoding'], Buffer.concat(b)])); }));

@@ -34,6 +34,7 @@ In: one command per line, already checked by `isCommand` in `server/screen.mjs`.
 
 | command | meaning |
 |---|---|
+| `i word` | the page put this word in its title; the Windows program closes with 4001 when one of its own windows carries it. Not passed on |
 | `n` | one more picture may be sent (at most 3 waiting) |
 | `s` | next monitor |
 | `a x y` | pointer to this pixel of the shown monitor |

@@ -1,0 +1,14 @@
+services:
+  knockpc:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:7777:7777"] # keep 127.0.0.1: the owner page is only for the PC itself
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - account:/app/data # your account; keep it private
+      - home:/home/node   # what you make in the command window
+volumes:
+  account:
+  home:

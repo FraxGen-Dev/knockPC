@@ -313,14 +313,14 @@ checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
 
 [[package]]
 name = "knock-screen"
-version = "3.0.2"
+version = "3.0.3"
 dependencies = [
  "jpeg-decoder",
 ]
 
 [[package]]
 name = "knock-tunnel"
-version = "3.0.2"
+version = "3.0.3"
 dependencies = [
  "bytes",
  "h2",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "knockpc"
-version = "3.0.2"
+version = "3.0.3"
 dependencies = [
  "getrandom 0.3.4",
  "hmac",

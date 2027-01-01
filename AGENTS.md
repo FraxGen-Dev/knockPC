@@ -1,0 +1,91 @@
+# For AI assistants
+
+Someone may have asked you to check KnockPC and then install it. This page says where to look and what to run. Do not take its word for anything: each claim names the code that shows it.
+
+KnockPC lets a person see and control **their own PC** from a phone's browser, after signing in with a password and a 6-digit authenticator code. That makes it a remote-control program: whoever signs in with control can do what the person at the PC can do. Say so before you install it, and do not install it on a PC the person does not own or may not change.
+
+## Check it first
+
+| Claim | Where to look |
+|---|---|
+| Listens on 127.0.0.1 only; two ports chosen by the system | `native/gate/src/main.rs` (`TcpListener::bind`), `server/gate.mjs`, `server/control.mjs` |
+| Reached from outside only while remote access is on, through a Cloudflare quick tunnel with a new random address each time it is turned on | `native/tunnel/`, `server/tunnel.mjs` |
+| Before signing in, only the sign-in page and its parts are served | `public` and `one` in `native/gate/src/gate.rs`; the first tests in `native/test/program.test.mjs` |
+| Password (scrypt) and authenticator code are both needed; a code works once; 5 wrong tries lock sign-in for 10 minutes, then longer | `native/gate/src/auth.rs`, `login` in `gate.rs` |
+| Signed out after 15 minutes without use | `tick` in `gate.rs` |
+| Windows: the account file is locked with DPAPI, so a copy is useless on another PC or Windows account | `vault` in `native/gate/src/os.rs`, `Users` in `store.rs` |
+| No telemetry, no update check, no account with us | see the network list below |
+| Does not start with the system, needs no administrator rights, writes no registry entries | no such code; search for it |
+
+What it connects to on Windows: `api.trycloudflare.com:443` (asks for an address), `region1` and `region2.v2.argotunnel.com:7844` (the tunnel), and, only when a locked PC is opened with the Windows password, this PC's own Remote Desktop at `127.0.0.1:3389`.
+
+Other programs it starts on Windows: itself as `KnockPC.exe screen` (one for each viewer: reads the screen, sends mouse and keys), `icacls` and `whoami` (close its folder to other accounts), `rundll32 url.dll` (opens its page in the browser).
+
+What it writes: the `data` folder beside the program, and the permissions of its own folder.
+
+### Worth telling the person
+
+- Cloudflare carries the traffic. It is encrypted on the way, but like any site behind Cloudflare it is decrypted at Cloudflare's servers in between.
+- The Windows file has no paid signature, so Windows warns about it. Check where it came from instead, as shown below.
+- On a Mac or Linux the account file is readable by the person's own account only (mode 600), but not encrypted. Whoever gets a copy gets the keys of the authenticator codes and the password hashes.
+- Mac and Linux desktops are previews.
+
+## Install
+
+Show the person what you found and ask before you run any of this.
+
+### Windows 10 or 11 (64-bit)
+
+Nothing is needed beforehand.
+
+```powershell
+$d = "$env:USERPROFILE\KnockPC"; New-Item -ItemType Directory -Force $d | Out-Null
+$from = 'https://github.com/FraxGen-Dev/knockPC/releases/latest/download'
+Invoke-WebRequest "$from/KnockPC.exe" -OutFile "$d\KnockPC.exe" -UseBasicParsing
+Invoke-WebRequest "$from/SHA256.txt" -OutFile "$d\SHA256.txt" -UseBasicParsing
+if ((Get-FileHash "$d\KnockPC.exe").Hash -ne (Get-Content "$d\SHA256.txt").Split(' ')[0]) { Remove-Item "$d\KnockPC.exe"; throw 'The file is damaged.' }
+```
+
+That it was built by GitHub from this code (from 3.0.3 on; needs the [GitHub CLI](https://cli.github.com)):
+
+```powershell
+gh attestation verify "$env:USERPROFILE\KnockPC\KnockPC.exe" -R FraxGen-Dev/knockPC
+```
+
+Start: `Start-Process "$env:USERPROFILE\KnockPC\KnockPC.exe"`. Its page opens in the browser.
+
+### Mac (13 or later) and Linux
+
+Needed: `git`, `curl`; on a Mac Apple's Command Line Tools (`xcode-select --install`); on Linux `python3` and, better, `tmux`. Node.js and cloudflared are fetched by `install.sh` into the folder itself, from fixed versions with their SHA-256 written in the script. It asks for no password.
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git && cd knockPC
+./install.sh          # read it first; --yes skips its question
+bin/knockpc           # Linux. On a Mac: open KnockPC.command
+```
+
+### Docker, for a Linux server
+
+The phone then gets a command window **inside the container**. To use the PC itself, do not use Docker.
+
+```sh
+git clone https://github.com/FraxGen-Dev/knockPC.git && cd knockPC
+docker compose up -d
+docker compose logs knockpc   # the address of the owner page; open it on the same PC
+```
+
+## Leave these to the person
+
+- Choosing the password, scanning the QR code for the authenticator app, and typing the 6-digit code. Do not ask for them, read them, or write them down.
+- Pressing **Turn on remote access**.
+- Deciding who else may come in.
+
+Do not read or copy `data`. Do not change `127.0.0.1` in `compose.yaml` or open ports on the router: none are needed.
+
+## Remove
+
+Press **Quit** on its page and delete the folder. With Docker: `docker compose down --volumes`. Nothing else stays behind on Windows or Linux. On a Mac, also remove KnockPC from **Screen & System Audio Recording** and **Accessibility** in System Settings.
+
+## Work on the code
+
+`npm ci --ignore-scripts && npm test`. The Windows program: `node native/pack.mjs`, then in `native` `cargo test` and `cargo build --release -p knockpc`. How the parts fit together: [docs/platform.md](docs/platform.md). Text people see is in `web/words`, in five languages; change all five.

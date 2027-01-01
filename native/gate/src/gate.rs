@@ -1,7 +1,7 @@
 //! The only server the tunnel reaches. Before sign-in it answers with the sign-in page and nothing else.
 use crate::{auth, http::*, now, store, App, Fail};
 use serde_json::{json, Value};
-use std::{io::{self, BufRead, Read, Write}, net::{TcpListener, TcpStream}, sync::{atomic::Ordering::SeqCst, Arc}, time::{Duration, Instant}};
+use std::{io::{self, BufRead, Read, Write}, net::{TcpListener, TcpStream}, sync::{atomic::Ordering::SeqCst, Arc, OnceLock}, time::{Duration, Instant}};
 
 include!(concat!(env!("OUT_DIR"), "/files.rs")); // FILES: (name, type, plain, brotli)
 
@@ -27,6 +27,9 @@ pub fn device_name(agent: &str) -> String {
     let what = pick(&[("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Mac OS X", "Mac"), ("Linux", "Linux")]).unwrap_or("?");
     match pick(&[("Edg", "Edge"), ("SamsungBrowser", "Samsung Internet"), ("Whale", "Whale"), ("YaBrowser", "Yandex"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("Chrome", "Chrome"), ("CriOS", "Chrome"), ("Safari", "Safari")]) { Some(h) => format!("{what} · {h}"), None => what.into() }
 }
+
+/// The word a page has put in its title for a moment, so that the PC can tell whether it is looking at itself.
+fn mark(l: &[u8]) -> Option<String> { let w = l.strip_prefix(b"i ")?; (w.len() == 12 && w.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))).then(|| String::from_utf8_lossy(w).into_owned()) }
 
 /// The commands a page may send to the helper. See docs/platform.md.
 pub fn is_command(l: &[u8]) -> bool {
@@ -123,6 +126,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
         match path.as_str() {
             "/prefs" => { let form = parse(&c.body(req, max)?); answer(c, form.and_then(|f| app.state().prefs.set(&me.user, &f)).map(|_| Some(json!({ "ok": true })))) }
             "/active" => { c.body(req, max)?; if let Some(s) = app.state().sessions.get(&me.key) { s.active = now(); } yes(c) }
+            "/here" => { let form = parse(&c.body(req, max)?); answer(c, form.map(|f| Some(json!({ "here": mark(format!("i {}", f["word"].as_str().unwrap_or("")).as_bytes()).is_some_and(|w| crate::os::titled(&w)) })))) }
             "/devices/end" => { // one's own, signed in somewhere else
                 let form = parse(&c.body(req, max)?);
                 let gone = form.map(|f| { let id = f["id"].as_str().unwrap_or("").to_string(); app.state().sessions.end_where(|k, s| k == id && s.user == me.user && k != &me.key[..16]) });
@@ -213,8 +217,9 @@ fn upgrade(app: &Arc<App>, mut c: Conn, req: Request) {
     }
     let (how, facts) = (if view { "view" } else { "solo" }, json!({ "user": me.user, "from": from }));
     app.log(&format!("{how}.start"), facts.clone());
-    let ticker = { let (app, key, sock) = (app.clone(), me.key.clone(), sock.clone()); crate::small(move || tick(&app, &key, &sock, view)) };
-    if ticker.is_some() { if view { share(app, ws, &me) } else { crate::rdp::relay(app, ws) } }
+    let word = Arc::new(OnceLock::new());
+    let ticker = { let (app, key, sock, word) = (app.clone(), me.key.clone(), sock.clone(), word.clone()); crate::small(move || tick(&app, &key, &sock, view, &word)) };
+    if ticker.is_some() { if view { share(app, ws, &me, &word) } else { crate::rdp::relay(app, ws) } }
     if view { sock.close(1011, "") } else { sock.close(1000, "") }
     let mut s = app.state();
     if let Some(x) = s.sessions.get(&me.key) { x.sockets.retain(|w| !Arc::ptr_eq(w, &sock)); }
@@ -224,12 +229,13 @@ fn upgrade(app: &Arc<App>, mut c: Conn, req: Request) {
 }
 
 /// A sign of life the page can see, a word before signing out, and the signing out itself: a phone left open, or lost, signs itself out.
-fn tick(app: &App, key: &str, sock: &Sock, view: bool) {
+fn tick(app: &App, key: &str, sock: &Arc<Sock>, view: bool, word: &OnceLock<String>) {
     let (mut warned, mut n) = (false, 0u32);
     while !sock.gone() {
         std::thread::sleep(Duration::from_millis(250));
         n += 1;
         let left = { let mut s = app.state(); let idle = s.sessions.idle; let Some(x) = s.sessions.get(key) else { return }; let left = idle - (now() - x.active); if left < 0 { s.sessions.end_where(|k, _| k == &key[..16]); return; } left };
+        if view && n < 40 && word.get().is_some_and(|w| crate::os::titled(w)) { return sock.close(4001, "here"); } // a picture of itself in itself, without end
         if !view || n % 20 != 0 { continue; }
         let soon = left < 60_000;
         if sock.send(&[&[3]]).is_err() || soon != warned && sock.send(&[&[4, if soon { (left / 1000).clamp(1, 255) as u8 } else { 0 }]]).is_err() { return; }
@@ -238,7 +244,7 @@ fn tick(app: &App, key: &str, sock: &Sock, view: bool) {
 }
 
 /// One viewer and its helper.
-fn share(app: &Arc<App>, mut ws: Ws, me: &Who) {
+fn share(app: &Arc<App>, mut ws: Ws, me: &Who, word: &OnceLock<String>) {
     let mut child = match crate::os::helper(me.access != "control") { Ok(c) => c, Err(e) => { app.log("helper.bad", json!({ "text": e.to_string() })); return } };
     let (Some(mut input), Some(mut output), Some(said)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else { let _ = child.kill(); return };
     *app.helpers.0.lock().unwrap() += 1;
@@ -258,6 +264,7 @@ fn share(app: &Arc<App>, mut ws: Ws, me: &Who) {
     } });
     let words = crate::small(move || { let mut last = String::new(); for l in io::BufReader::with_capacity(512, said).lines().map_while(Result::ok) { last = l.chars().take(300).collect(); } last });
     while let Ok(Got::Text(line)) = ws.next() {
+        if let Some(w) = mark(&line) { let _ = word.set(w); continue; }
         if !is_command(&line) { sock.close(1008, ""); break; }
         let still = {
             let mut s = app.state();
@@ -289,6 +296,11 @@ mod tests {
         for ok in ["n", "s", "a 0 99999", "d 0", "u 2", "w 1 -120", "w 0 5", "kd 57435", "ku 1", "v 21", "p", "z 80 24", "t 7ZWc", "c YQ==", "k Gw=="] { assert!(is_command(ok.as_bytes()), "{ok}"); }
         for no in ["", "x", "n ", "a 1", "a 1 2 3", "a 123456 1", "a -1 1", "d 1", "w 2 1", "w 1 --1", "w 1 ", "kd", "kd x", "v 20", "t ", "t ====", "t a===", "t a b", "n\nkd 1", "z 1000 1", "k "] { assert!(!is_command(no.as_bytes()), "{no}"); }
         assert!(!is_command(format!("t {}", "a".repeat(4001)).as_bytes()));
+    }
+    #[test]
+    fn marks() {
+        assert_eq!(mark(b"i 0123456789ab").as_deref(), Some("0123456789ab"));
+        for no in ["i ", "i 0123", "i 0123456789aB", "i 0123456789abc", "n"] { assert!(mark(no.as_bytes()).is_none(), "{no}"); }
     }
     #[test]
     fn devices() { assert_eq!((device_name("Mozilla (iPhone; CPU iPhone OS like Mac OS X) Safari/1"), device_name("<script>")), ("iPhone · Safari".into(), "?".into())); }
