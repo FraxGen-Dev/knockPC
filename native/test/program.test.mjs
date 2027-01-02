@@ -43,6 +43,17 @@ const raw = (gate, text) => new Promise((ok) => { const { hostname, port } = new
 test('the program', { concurrency: 4 }, async (t) => {
   const go = (name, options, body) => t.test(name, async () => { const p = await start(options); try { await body(p); } finally { await p.stop(); } });
   await Promise.all([
+    go('a newer one takes over, also when the older one is slow to leave', { env: { KNOCKPC_TEST_VERSION: '9.0.0', KNOCKPC_TEST_SLOW: '5000' } }, async (p) => {
+      const two = spawn(exe, [], { env: { ...process.env, KNOCKPC_DATA: p.dir, KNOCKPC_NO_BROWSER: '1', KNOCKPC_TEST_VERSION: '9.0.1' }, stdio: ['ignore', 'pipe', 'ignore'] });
+      try {
+        const url = await new Promise((ok) => { let t = ''; two.stdout.on('data', (d) => { t += d; if (/\n/.test(t)) ok(t.trim()); }); two.on('exit', () => ok('')); });
+        assert.ok(url && url !== p.url, 'the new one shows its own page, not the old one');
+        await Promise.race([p.gone, wait(5000)]);
+        assert.notEqual(p.child.exitCode, null, 'the old one is gone');
+        const [own, key] = url.split('/#');
+        assert.equal((await fetch(`${own}/do/status`, { method: 'POST', headers: { origin: own, 'x-key': key }, body: '{}' })).status, 200);
+      } finally { two.kill(); await new Promise((ok) => (two.exitCode === null && two.signalCode === null ? two.on('exit', ok) : ok())); }
+    }),
     go('before sign-in only the sign-in page is served', {}, async (p) => {
       for (const path of ['/engine', '/desk-script', '/me', '/rdp', '/view', '/solo', '/view-script', '/keys', '/admin-script', '/account', '/devices', '/layouts', '/../data/config.json', '/data/config.json', '/words/../../data/config.json']) assert.equal((await fetch(p.gate + path)).status, 404, path);
       assert.match(await (await fetch(p.gate + '/admin')).text(), /login-script/);

@@ -21,7 +21,7 @@ pub fn ask(dir: &Path) -> Option<Value> {
     store::write(&note, &json!({ "word": word }).to_string()).ok()?;
     let got = (|| {
         let mut s = TcpStream::connect_timeout(&host.parse().ok()?, Duration::from_secs(1)).ok()?;
-        s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+        s.set_read_timeout(Some(Duration::from_secs(15))).ok()?;
         let body = json!({ "version": version() }).to_string();
         write!(s, "POST /do/handover HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nX-Key: {key}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).ok()?;
         let (mut all, mut piece) = (vec![], [0; 4096]);
@@ -87,6 +87,8 @@ pub fn give(app: &Arc<App>, form: &Value) -> Result<Value, Fail> {
 fn leave(app: &Arc<App>) {
     let (open, was_on, until) = { let mut s = app.state(); let t = s.tunnel.take(); let on = t.is_some(); (t, on, (s.closes_at.take(), s.close_soon.take())) };
     let g = open.and_then(|t| t.leave());
+    #[cfg(feature = "testing")]
+    if let Some(ms) = std::env::var("KNOCKPC_TEST_SLOW").ok().and_then(|v| v.parse().ok()) { std::thread::sleep(Duration::from_millis(ms)); } // a busy PC
     *app.lock.lock().unwrap() = None; // the new one waits for this
     let start = Instant::now();
     loop {

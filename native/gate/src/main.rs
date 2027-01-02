@@ -131,8 +131,8 @@ fn start() -> Result<(), String> {
     let lock = fs::File::create(dir.join("lock")).map_err(say("lock"))?;
     let (mut mine, mut had) = (lock.try_lock().is_ok(), None);
     if !mine {
-        had = handover::ask(&dir); // an older one makes room
-        if had.is_some() { for _ in 0..60 { mine = lock.try_lock().is_ok(); if mine { break; } std::thread::sleep(Duration::from_millis(50)); } }
+        had = handover::ask(&dir); // an older one makes room, on a busy PC only after some seconds
+        if had.is_some() { for _ in 0..400 { mine = lock.try_lock().is_ok(); if mine { break; } std::thread::sleep(Duration::from_millis(50)); } }
     }
     if !mine {
         for _ in 0..40 { if let Some(u) = running(&dir) { show(&u); break; } std::thread::sleep(Duration::from_millis(250)); }

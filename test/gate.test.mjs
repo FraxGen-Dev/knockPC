@@ -183,13 +183,16 @@ const fakeHelper = (lines, options = '') => () => {
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const cookies = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 
+/** Until the helper has read that much: starting it can take long on a busy machine. */
+const got = async (lines, n) => { for (let i = 0; i < 100 && lines.length < n; i++) await wait(100); };
+
 test('after signing out nothing more reaches the PC, even from a page that ignores the close', () => {
   const lines = [];
   return withGate({ helper: fakeHelper(lines) }, async (gate) => {
     const cookie = cookies(await post(gate, '/login', good()));
     const { ws } = await knock(gate, { cookie, origin: gate.url }, '/view');
     ws.send('kd 29');
-    for (let i = 0; i < 100 && !lines.length; i++) await wait(100); // starting the helper can take long on a busy machine
+    await got(lines, 1);
     assert.deepEqual(lines, ['kd 29']);
     ws._receiver.removeAllListeners('conclude'); // a client that never answers the close
     await post(gate, '/logout', {}, { cookie });
@@ -305,11 +308,12 @@ test('a person who may only watch cannot touch anything, and rights change at on
     assert.equal((await knock(gate, { cookie, origin: gate.url })).status, 403, 'no remote desktop');
     const { ws } = await knock(gate, { cookie, origin: gate.url }, '/view');
     for (const l of ['n', 'kd 29', 'd 0', 't 6rCA', 'p', 'a 1 1', 's']) ws.send(l);
-    await wait(500);
+    await got(lines, 2);
+    await wait(200); // and nothing else comes
     assert.deepEqual(lines, ['n', 's']);
     people.setAccess('guest', 'control');
     ws.send('kd 29');
-    await wait(200);
+    await got(lines, 3);
     assert.deepEqual(lines, ['n', 's', 'kd 29']);
     const shut = new Promise((ok) => ws.on('close', ok));
     const [one] = gate.status().sessions;
