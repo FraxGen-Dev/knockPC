@@ -1,7 +1,7 @@
 // The real program, started as a person would, and spoken to from outside. Needs a build with --features testing: KNOCKPC_EXE says where.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -191,7 +191,7 @@ test('the program', { concurrency: 4 }, async (t) => {
       const { id } = await (await p.post('/send', { name: 'a.txt', size: 2 }, C)).json();
       await fetch(`${p.gate}/send/${id}/0`, { method: 'POST', headers: { origin: p.gate, ...C }, body: 'hi' });
       assert.equal((await (await p.post('/sent', { ids: [id] }, C)).json()).ready, true);
-      assert.equal(ps('(Get-Clipboard -Format FileDropList).FullName'), join(p.dir, 'KnockPC', 'a.txt'));
+      assert.equal(realpathSync.native(ps('(Get-Clipboard -Format FileDropList).FullName')), realpathSync.native(join(p.dir, 'KnockPC', 'a.txt')));
       w.ws.close();
     })] : []),
     go('the sound goes to who may control, and ends with the sign-in', { users: [person('root'), person('Lee', 'user', 'view')] }, async (p) => {
