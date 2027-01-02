@@ -336,6 +336,7 @@ fn show(shared: &Shared) -> ! {
     let mut cells = Cells::new(seed);
     let mut packer = Packer::default();
     let mut said = String::new();
+    let mut areas: Vec<RECT> = Vec::new();
     let (mut monitors, mut hangul_on, mut keys, mut caps) = (0, false, "us", false);
     let (mut ime_at, mut checked_at, mut changed_at, mut big_at) = (-10_000i64, -10_000i64, 0i64, -10_000i64);
     let mut watched_at = 0i64;
@@ -355,12 +356,13 @@ fn show(shared: &Shared) -> ! {
             // Keep the PC and its display awake while someone watches.
             // Safety: flags only.
             unsafe { SetThreadExecutionState(3) };
-            let all = capture::monitors();
-            monitors = all.len();
+            areas = capture::monitors();
+            monitors = areas.len();
             if monitors > 0 {
-                let mut s = shared.state();
-                let i = s.screen_index_in(monitors);
-                s.area = all[i];
+                let mut at = POINT::default();
+                // Safety: fills the point.
+                unsafe { GetCursorPos(&mut at) };
+                shared.state().place(&areas, (at.x, at.y));
             }
         }
         if reachable {
@@ -377,10 +379,17 @@ fn show(shared: &Shared) -> ! {
             battery = power();
         }
         let usable = reachable && monitors > 0;
+        // Taken together and said before the picture: the page knows which monitor each one shows.
+        let (r, which) = {
+            let s = shared.state();
+            (s.area, s.shown())
+        };
+        let places: Vec<String> = areas.iter().map(|a| format!("[{},{},{},{}]", a.l, a.t, a.r - a.l, a.b - a.t)).collect();
         let status = format!(
-            "{{\"kind\":\"screen\",\"keys\":\"{keys}\",\"caps\":{caps},\"usable\":{usable},\"plugged\":{},\"battery\":{},\"hangul\":{hangul_on},\"langs\":{langs},\"screens\":{monitors}}}",
+            "{{\"kind\":\"screen\",\"keys\":\"{keys}\",\"caps\":{caps},\"usable\":{usable},\"plugged\":{},\"battery\":{},\"hangul\":{hangul_on},\"langs\":{langs},\"screens\":{monitors},\"areas\":[{}],\"shown\":{which}}}",
             battery.ac == 1,
             if battery.pct > 100 { -1 } else { battery.pct as i32 },
+            places.join(","),
         );
         if status != said {
             let mut m = ((status.len() + 1) as u32).to_le_bytes().to_vec();
@@ -418,10 +427,7 @@ fn show(shared: &Shared) -> ! {
         }
         watched_at = start;
 
-        let (r, mut everything) = {
-            let mut s = shared.state();
-            (s.area, std::mem::take(&mut s.full))
-        };
+        let mut everything = std::mem::take(&mut shared.state().full);
         let (w, h) = ((r.r - r.l).max(0) as usize, (r.b - r.t).max(0) as usize);
         if w == 0 || h == 0 || w > 0x7fff || h > 0x7fff {
             shared.wait(500);

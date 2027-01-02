@@ -20,6 +20,9 @@ pub struct State {
     stuck_buttons: BTreeSet<u8>,
     pub credits: u32,
     screen_index: usize,
+    /// All monitors in one picture.
+    together: bool,
+    placed: bool,
     /// The next picture must be whole.
     pub full: bool,
     pub area: RECT,
@@ -27,6 +30,7 @@ pub struct State {
 }
 
 const PASTE_ROOM: usize = 400_000;
+pub const TOGETHER: usize = 99;
 
 fn mouse(flags: u32, dx: i32, dy: i32, data: i32) -> INPUT {
     INPUT { kind: 0, u: InputUnion { mi: MOUSEINPUT { dx, dy, data: data as u32, flags, time: 0, extra: 0 } } }
@@ -103,9 +107,36 @@ impl State {
         State { full: true, ..State::default() }
     }
 
-    /// Which monitor is shown, out of `count` (not zero).
-    pub fn screen_index_in(&self, count: usize) -> usize {
-        self.screen_index % count
+    /// The monitors as they are now, not none. What is being looked at stays, also when another one comes or goes before it.
+    /// At the start it is the one with the pointer: that is where someone was working.
+    pub fn place(&mut self, all: &[RECT], pointer: (i32, i32)) {
+        let holds = |r: &RECT| (r.l..r.r).contains(&pointer.0) && (r.t..r.b).contains(&pointer.1);
+        let same = all.iter().position(|r| *r == self.area);
+        if !self.placed {
+            self.placed = true;
+            self.screen_index = all.iter().position(holds).unwrap_or(0);
+        } else if let Some(i) = same {
+            self.screen_index = i;
+        }
+        self.look(all);
+    }
+
+    fn look(&mut self, all: &[RECT]) {
+        if all.is_empty() {
+            return;
+        }
+        self.screen_index %= all.len();
+        self.together &= all.len() > 1;
+        self.area = if self.together {
+            all.iter().fold(all[0], |a, r| RECT { l: a.l.min(r.l), t: a.t.min(r.t), r: a.r.max(r.r), b: a.b.max(r.b) })
+        } else {
+            all[self.screen_index]
+        };
+    }
+
+    /// Which one is shown; `TOGETHER` for all.
+    pub fn shown(&self) -> usize {
+        if self.together { TOGETHER } else { self.screen_index }
     }
 
     /// One line of input. Anything malformed is ignored.
@@ -123,12 +154,20 @@ impl State {
         match name {
             "n" => self.credits = (self.credits + 1).min(3),
             "s" => {
-                self.screen_index = self.screen_index.wrapping_add(1);
-                self.full = true;
+                // "s": the next one, "s 2": the third, "s 99": all in one picture.
                 let all = desk.monitors();
-                if !all.is_empty() {
-                    self.area = all[self.screen_index % all.len()];
+                let to = match int(arg()) {
+                    Some(n) if n as usize == TOGETHER || (0..all.len() as i32).contains(&n) => n as usize,
+                    Some(_) => return None,
+                    None => self.screen_index.wrapping_add(1),
+                };
+                self.placed = true;
+                self.together = to == TOGETHER;
+                if !self.together {
+                    self.screen_index = to;
                 }
+                self.full = true;
+                self.look(&all);
             }
             "a" => {
                 let (x, y) = (int(arg())?, int(arg())?);
@@ -385,6 +424,27 @@ mod tests {
         assert_eq!(s.area.l, 10);
         s.run(&mut f, "s");
         assert_eq!(s.area.l, 0);
+    }
+
+    #[test]
+    fn a_monitor_is_picked_and_kept() {
+        let (left, main, right) = (RECT { l: -10, t: 2, r: 0, b: 12 }, RECT { l: 0, t: 0, r: 10, b: 10 }, RECT { l: 10, t: 0, r: 30, b: 10 });
+        let (mut s, mut f) = (State::new(), Fake { screens: vec![main, left, right], ..Fake::default() });
+        s.place(&f.screens.clone(), (-3, 5));
+        assert_eq!((s.shown(), s.area), (1, left), "begins where the pointer is");
+        for bad in ["s 3", "s -1", "s x"] {
+            s.run(&mut f, bad);
+        }
+        s.run(&mut f, "s 2");
+        assert_eq!((s.shown(), s.area), (2, right));
+        s.place(&[main, right], (0, 0));
+        assert_eq!((s.shown(), s.area), (1, right), "another one was unplugged");
+        s.run(&mut f, "s 99");
+        assert_eq!((s.shown(), s.area), (TOGETHER, RECT { l: -10, t: 0, r: 30, b: 12 }));
+        s.place(&[main], (0, 0));
+        assert_eq!((s.shown(), s.area), (0, main), "only one left");
+        s.place(&[], (0, 0));
+        assert_eq!(s.area, main);
     }
 
     #[test]

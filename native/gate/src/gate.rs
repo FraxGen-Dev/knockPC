@@ -45,6 +45,7 @@ pub fn is_command(l: &[u8]) -> bool {
     let pair = |b: &[u8], a: usize, c: usize| b.iter().position(|x| *x == b' ').is_some_and(|i| num(&b[..i], a) && num(&b[i + 1..], c));
     match l {
         b"n" | b"s" | b"p" | b"q" | b"d 0" | b"d 2" | b"u 0" | b"u 2" | b"v 19" | b"v 21" | b"v 25" | b"v 28" | b"v 29" | b"v 44" => true,
+        [b's', b' ', r @ ..] => num(r, 2),
         [b'a', b' ', r @ ..] => pair(r, 5, 5),
         [b'z', b' ', r @ ..] => pair(r, 3, 3),
         [b'w', b' ', b'0' | b'1', b' ', r @ ..] => num(r.strip_prefix(b"-").unwrap_or(r), 4),
@@ -322,7 +323,7 @@ fn share(app: &Arc<App>, mut ws: Ws, me: &Who, word: &OnceLock<String>) {
             if line != b"n" { x.active = now(); }
             s.users.find(&me.user).and_then(|u| u["access"].as_str()) == Some("control")
         };
-        if !still && line != b"n" && line != b"s" && line[0] != b'z' { continue; } // watching only
+        if !still && line != b"n" && !matches!(line[0], b's' | b'z') { continue; } // watching only
         if input.write_all(&[&line[..], b"\n"].concat()).is_err() { break; }
     }
     sock.close(1011, "");
@@ -343,8 +344,8 @@ mod tests {
     use super::*;
     #[test]
     fn commands() {
-        for ok in ["n", "s", "a 0 99999", "d 0", "u 2", "w 1 -120", "w 0 5", "kd 57435", "ku 1", "v 21", "p", "q", "z 80 24", "t 7ZWc", "c YQ==", "k Gw=="] { assert!(is_command(ok.as_bytes()), "{ok}"); }
-        for no in ["", "x", "n ", "a 1", "a 1 2 3", "a 123456 1", "a -1 1", "d 1", "w 2 1", "w 1 --1", "w 1 ", "kd", "kd x", "v 20", "t ", "t ====", "t a===", "t a b", "n\nkd 1", "z 1000 1", "k "] { assert!(!is_command(no.as_bytes()), "{no}"); }
+        for ok in ["n", "s", "s 0", "s 99", "a 0 99999", "d 0", "u 2", "w 1 -120", "w 0 5", "kd 57435", "ku 1", "v 21", "p", "q", "z 80 24", "t 7ZWc", "c YQ==", "k Gw=="] { assert!(is_command(ok.as_bytes()), "{ok}"); }
+        for no in ["", "x", "n ", "s ", "s -1", "s 100", "s 1 2", "a 1", "a 1 2 3", "a 123456 1", "a -1 1", "d 1", "w 2 1", "w 1 --1", "w 1 ", "kd", "kd x", "v 20", "t ", "t ====", "t a===", "t a b", "n\nkd 1", "z 1000 1", "k "] { assert!(!is_command(no.as_bytes()), "{no}"); }
         assert!(!is_command(format!("t {}", "a".repeat(4001)).as_bytes()));
     }
     #[test]

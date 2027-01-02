@@ -316,3 +316,9 @@ summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 @media (prefers-color-scheme: light) { body.desk:has(#app[hidden]):not(:has(#go:target)) { background: #f4f5f6; } }
 /* a phone held upright: taller keys where the thumb is */
 @media (orientation: portrait) and (max-width: 599px) { body:not(.ownkeys) #kbd:not([data-size=compact]) .main .krow:not(:first-child) { height: 46px; } body:not(.ownkeys) #kbd .main .krow:nth-last-child(-n+2).krow { height: 48px; } }
+/* more than one monitor: one press for each, where they stand */
+#mons { position: absolute; z-index: 2; left: max(8px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); display: flex; padding: 2px; background: #16181ad9; border-radius: 12px; cursor: default; } #mons[hidden] { display: none; } #mons button { display: grid; place-items: center; width: 44px; height: 40px; min-height: 0; padding: 0; background: none; border: 0; border-radius: 10px; }
+#mons i { display: grid; place-items: center; width: 28px; height: 20px; font-size: 12px; font-style: normal; font-weight: 600; line-height: 1; color: var(--dim); border: 1.5px solid currentColor; border-radius: 4px; } #mons i.tall { width: 19px; height: 27px; } #mons i[data-icon] { border: 0; } #mons i[data-icon]::before { width: 22px; height: 22px; margin: 0; background: var(--dim); } #mons [aria-pressed=true] { background: var(--tint); } #mons [aria-pressed=true] i { color: var(--main); } #mons [aria-pressed=true] i::before { background: var(--main); }
+body.terminal #mons { display: none; }
+#mons { transition: opacity .12s; } #mons.aside { opacity: .2; }
+body.mouse #menu #mons { position: static; flex: none; margin-left: auto; padding: 0; background: none; } body.mouse #menu #mons:not([hidden]) + #setup { margin-left: 0; } body.mouse #menu #mons button { display: grid; width: 42px; padding: 0; } body.mouse #menu #mons [aria-pressed=true] { background: var(--tint); }

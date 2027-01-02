@@ -329,4 +329,6 @@ export default {
   'say.deny': '无法使用麦克风，请试试键盘上的麦克风',
   'say.fail': '没有听清，请再说一次',
   'say.off': '未连接到电脑，文字已保留',
+  'v.monitor': '显示器 {n}',
+  'v.monitors': '全部显示',
 };

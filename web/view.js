@@ -47,6 +47,7 @@ const covered = () => (floats() ? $('kbd').offsetHeight + $('deck').offsetHeight
 const filling = () => Math.max(fit(), (floats() ? stage.clientWidth / canvas.width : 0), (stage.clientHeight / canvas.height) * 0.96);
 const fit = () => Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
 function draw() {
+  if (want !== null) return; // the other monitor is on its way
   view.s = Math.min(3, Math.max(fit(), view.s));
   // Room past the PC's edges, so the pointer stays visible there and clear of controls lying on the picture.
   const floating = floats();
@@ -56,6 +57,9 @@ function draw() {
   view.y = place(view.y, canvas.height * view.s, floating && covered() ? -1 : stage.clientHeight, padY);
   canvas.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`;
   $('cursor').style.transform = `translate3d(${Math.round(view.x + cursor.x * view.s)}px,${Math.round(view.y + cursor.y * view.s)}px,0)`;
+  // The numbers step aside while the pointer is under them.
+  const m = $('mons');
+  if (!m.hidden && !withMouse && !watching) m.classList.toggle('aside', view.x + cursor.x * view.s < m.offsetLeft + m.offsetWidth + 6 && view.y + cursor.y * view.s < m.offsetTop + m.offsetHeight + 6);
 }
 // The view follows the pointer like a game camera: free in the middle, gliding when it nears a side.
 function camera(ease = 1) {
@@ -76,10 +80,76 @@ function point(p) {
   say(`a ${Math.round(p.x)} ${Math.round(p.y)}`);
 }
 
+// --- more than one monitor ---
+const ALL = 99; // all of them in one picture
+let areas = [], shownAt = 0, want = null, met = false; // want: asked for and not here yet; until it is, nothing else is painted
+const size = () => { const a = areas[want ?? shownAt]; return a ? { w: a[2], h: a[3] } : { w: canvas.width, h: canvas.height }; };
+const lastSeen = { get() { try { return localStorage.getItem('monitor'); } catch { return null; } }, set(v) { try { localStorage.setItem('monitor', v); } catch { /* private mode */ } } };
+function look2(i, at) {
+  if (i === (want ?? shownAt)) return;
+  want = i;
+  say(`s ${i}`);
+  lastSeen.set(i === ALL ? 'all' : areas[i].join());
+  if (at) { cursor = at; point(at); }
+  monitors();
+}
+function monitors() {
+  const box = $('mons'), now = want ?? shownAt;
+  box.hidden = areas.length < 2;
+  if (box.hidden) return box.replaceChildren();
+  // In the order they stand in, from left to right; numbered so, whatever Windows calls them.
+  const order = areas.map((a, i) => ({ a, i })).sort((p, q) => p.a[0] - q.a[0] || p.a[1] - q.a[1]);
+  const fits = (w, h) => w * h <= 16_000_000 && w < 16_384; // more than an iPhone can show at once
+  const l = Math.min(...areas.map((a) => a[0])), top = Math.min(...areas.map((a) => a[1])), w = Math.max(...areas.map((a) => a[0] + a[2])) - l, h = Math.max(...areas.map((a) => a[1] + a[3])) - top;
+  const chips = order.map(({ a, i }, n) => [i, `${n + 1}`, t('v.monitor', { n: n + 1 }), a[2] / a[3]]);
+  if (fits(w, h)) chips.push([ALL, '', t('v.monitors'), 0]);
+  box.replaceChildren(...chips.map(([i, text, name, ratio]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', title: name }), face = Object.assign(document.createElement('i'), { textContent: text });
+    b.setAttribute('aria-label', name);
+    b.setAttribute('aria-pressed', i === now);
+    if (i === ALL) face.dataset.icon = 'screens'; else if (ratio < 1) face.className = 'tall';
+    b.append(face);
+    // On a phone the pointer comes along, or there would be nothing to slide.
+    b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); look2(i, withMouse || watching || i === ALL ? null : { x: areas[i][2] / 2, y: areas[i][3] / 2 }); });
+    return b;
+  }));
+}
+/** From the PC: which monitors there are and which one the next pictures show. */
+function placed(s) {
+  const before = `${areas}|${shownAt}|${want}`;
+  areas = s.areas ?? [];
+  if (s.shown !== undefined && s.shown !== shownAt) { shownAt = s.shown; started = false; }
+  if (want === shownAt || (want !== ALL && !areas[want])) want = null;
+  if (!met && areas.length) { // a new connection begins where this device last looked
+    met = true;
+    const last = lastSeen.get(), i = last === 'all' ? ALL : areas.findIndex((a) => a.join() === last);
+    if (i >= 0 && areas.length > 1 && i !== shownAt && !watching) { want = i; say(`s ${i}`); }
+  }
+  if (before !== `${areas}|${shownAt}|${want}`) monitors();
+}
+let pushed = 0; // how far the finger went on at an edge
+/** Pushed on over an edge with a monitor behind it, the pointer goes there, as on the PC itself. */
+function cross(x, y, far) {
+  const a = areas[want ?? shownAt], { w, h } = size();
+  const over = Math.max(-x, x - w + 1, -y, y - h + 1);
+  if (!a || over <= 0) { pushed = 0; return false; }
+  pushed += far;
+  if (pushed < 24 || want !== null) return false; // a little further than needed to reach what is at the edge
+  const inside = (b, gx, gy) => gx >= b[0] && gx < b[0] + b[2] && gy >= b[1] && gy < b[1] + b[3];
+  const gx = a[0] + (x < 0 ? -2 : x > w - 1 ? w + 1 : x), gy = a[1] + (y < 0 ? -2 : y > h - 1 ? h + 1 : y);
+  const i = areas.findIndex((b) => b !== a && (inside(b, gx, gy) || inside(b, gx, a[1] + clampY(y)) || inside(b, a[0] + clampX(x), gy)));
+  if (i < 0) return false;
+  pushed = 0;
+  const b = areas[i], keep = (v, max) => Math.max(0, Math.min(max - 1, v));
+  look2(i, { x: keep(gx - b[0], b[2]), y: keep(gy - b[1], b[3]) });
+  return true;
+}
+
 let zoomed = false; // by hand; until then the picture fills the height
 let painting = Promise.resolve();
 async function picture(data) {
   if (!inside) return;
+  if (want !== null) return say('n');
   const v = new DataView(data);
   const w = v.getUint16(1, true), h = v.getUint16(3, true), count = v.getUint16(9, true);
   const pieces = [];
@@ -108,7 +178,8 @@ async function picture(data) {
 function status(s) {
   $('power').hidden = s.plugged || s.battery < 0;
   $('power').textContent = t('v.battery', { n: s.battery });
-  $('screens').hidden = s.screens < 2;
+  $('screens').hidden = s.screens < 2 || !!s.areas;
+  placed(s);
   if (s.kind === 'terminal') { terminal(); term?.resize(); } // a new connection does not know the size yet
   if (`${s.langs ?? ''}` !== `${pcLangs}`) { // what the PC can type decides which keyboards there are
     const before = myLayout();
@@ -133,7 +204,8 @@ function connect() {
   ws?.close();
   $('stop').hidden = true;
   note(t('v.connecting'), 8000);
-  started = false;
+  started = met = false;
+  want = null;
   const word = mark();
   const mine = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/view`);
   ws = mine;
@@ -319,7 +391,7 @@ $('admin').hidden = me.role !== 'root';
 $('pTouch').hidden = withMouse || watching;
 
 // --- pointer and mouse buttons ---
-const clampX = (v) => Math.max(0, Math.min(canvas.width - 1, v)), clampY = (v) => Math.max(0, Math.min(canvas.height - 1, v));
+const clampX = (v) => Math.max(0, Math.min(size().w - 1, v)), clampY = (v) => Math.max(0, Math.min(size().h - 1, v));
 let moving = false;
 let nudged = 0; // until when a finger on the picture is moving the pointer
 function run() {
@@ -418,9 +490,9 @@ function mouse(e) {
   if (wait > 0 && e.type === 'pointermove') later = setTimeout(go, wait); else go();
 }
 // Pointer events report only the first and last button of a chord, so buttons come from mouse events.
-stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouse(e); });
+stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.target.closest('#mons')) mouse(e); });
 stage.addEventListener('mousedown', (e) => {
-  if (!withMouse || e.target.closest('#stop, #term') || ![0, 2].includes(e.button)) return;
+  if (!withMouse || e.target.closest('#stop, #term, #mons') || ![0, 2].includes(e.button)) return;
   e.preventDefault();
   document.activeElement?.blur();
   mouse(e);
@@ -473,6 +545,7 @@ async function wide() {
   document.activeElement?.blur();
 }
 if (withMouse) document.body.classList.add('mouse');
+if (withMouse && !watching) $('setup').before($('mons')); // in the bar, so nothing on the PC lies under it
 if (watching) document.body.classList.add('watching');
 
 // --- shortcuts: saved buttons, or Ctrl/Alt/Shift/Win plus a key ---
@@ -590,7 +663,7 @@ const touches = new Map();
 let gesture = null;
 const middle = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 stage.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' || e.target.closest('#stop, #term')) return;
+  if (e.pointerType === 'mouse' || e.target.closest('#stop, #term, #mons')) return;
   e.preventDefault();
   stage.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -613,8 +686,8 @@ stage.addEventListener('pointermove', (e) => {
   const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y, far = Math.hypot(dx, dy);
   if (gesture.kind !== 'slide') return;
   const gain = Math.min(1.7, 0.75 + far * 0.03) * (level / 5) / view.s; // a slow finger is exact, a flick goes far
-  cursor = { x: clampX(cursor.x + dx * gain), y: clampY(cursor.y + dy * gain) };
-  point(cursor);
+  const x = cursor.x + dx * gain, y = cursor.y + dy * gain;
+  if (!cross(x, y, far)) { cursor = { x: clampX(x), y: clampY(y) }; point(cursor); }
   nudged = performance.now() + 100;
   run();
   gesture.x = e.clientX;

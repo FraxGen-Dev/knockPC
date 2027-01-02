@@ -189,7 +189,7 @@ test('after signing out nothing more reaches the PC, even from a page that ignor
     const cookie = cookies(await post(gate, '/login', good()));
     const { ws } = await knock(gate, { cookie, origin: gate.url }, '/view');
     ws.send('kd 29');
-    await wait(500);
+    for (let i = 0; i < 100 && !lines.length; i++) await wait(100); // starting the helper can take long on a busy machine
     assert.deepEqual(lines, ['kd 29']);
     ws._receiver.removeAllListeners('conclude'); // a client that never answers the close
     await post(gate, '/logout', {}, { cookie });

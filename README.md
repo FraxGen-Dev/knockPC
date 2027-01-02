@@ -102,6 +102,7 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | Move the mouse | Slide one finger on the picture |
 | Click | Press the left or right side of the mouse |
 | Drag | Hold the left side of the mouse and slide on the picture |
+| Use a PC with several monitors | Press a number in the corner, or push the mouse on over the edge. Next time it opens with the one you used last |
 | Scroll | Slide up or down on the wheel in the middle |
 | See it bigger | Spread two fingers |
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest. Under **More (···)** you can switch to your phone's own keyboard |

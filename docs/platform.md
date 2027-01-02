@@ -27,6 +27,7 @@ Out: `[u32 little-endian length][1 byte type][body]`, length counting the type b
 - type 1, a picture: `u16 w, u16 h, i16 cursorX, i16 cursorY, u16 count`, then for each piece `u16 x, u16 y, u16 w, u16 h, i32 size, JPEG bytes`. Little-endian. Only what changed is sent; the first one is whole. One picture is sent for each credit (`n`).
 - type 2, state as JSON, when it changes: `{"kind":"screen","usable":true,"plugged":true,"battery":80,"screens":1,"hangul":false,"keys":"us"}`
   - `kind`: `screen` or `terminal`. `battery`: -1 when there is none. `hangul`: the input method of the focused window is on (Hangul, kana, pinyin). `keys`: what the PC makes of plain scancodes, `us`, `jis`, `ru` or `other`. `caps`: Caps Lock is on; leave it out when unknown. `langs`: the languages the PC has input for, its default first (`ko`, `en`, `ja`, `zh`, `ru`, `other`); only their keyboards are offered. Left out: all are.
+  - `areas`: each monitor as `[left, top, width, height]`, and `shown`: the one in the next pictures, 99 for all (Windows only so far). Said before the first picture of another monitor.
   - `usable:false` may carry `"why"`: `locked`, `permission` or `no-screen`.
 - type 5, terminal output bytes (only `kind: terminal`).
 - type 6, something was copied on the PC: `text`, `image` or `files`, never what it holds (Windows only so far). The page asks for it with `/clip`.
@@ -37,7 +38,7 @@ In: one command per line, already checked by `isCommand` in `server/screen.mjs`.
 |---|---|
 | `i word` | the page put this word in its title; the Windows program closes with 4001 when one of its own windows carries it. Not passed on |
 | `n` | one more picture may be sent (at most 3 waiting) |
-| `s` | next monitor |
+| `s`, `s 1`, `s 99` | the next monitor, the second one, all in one picture. Only `s` when the state has no `areas` |
 | `a x y` | pointer to this pixel of the shown monitor |
 | `d 0` `u 0` `d 2` `u 2` | left and right button down and up |
 | `w 1 n` / `w 0 n` | wheel, vertical or sideways; 120 is one notch, positive is up / right |

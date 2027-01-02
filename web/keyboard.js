@@ -205,7 +205,7 @@ export function createKeyboard(root, say) {
 
 const PAD = '\u200b', ROOM = 24; // unseen characters in front, so that Backspace in an empty field is noticed
 const GROWS = /(\p{Script=Hangul}|[·‥ㆍ])$/u, WAIT = 700; // a Hangul letter may still change; taking it back on the PC is slow and some programs stumble over it
-const ENDS = Array.from({ length: 30 }, (_, i) => String.fromCharCode(0x3131 + i)).filter((_, i) => ![7, 18, 24].includes(i)); // the consonants a syllable can end with
+const ENDS = Array.from({ length: 30 }, (_, i) => String.fromCharCode(12593 + i)).filter((_, i) => ![7, 18, 24].includes(i)); // the consonants a syllable can end with
 const graphemes = (text) => (Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].length : [...text].length);
 /** The end consonant a Hangul syllable got, as a letter of its own; nothing when it is no such step. */
 function added(from, to) {

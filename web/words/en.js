@@ -329,4 +329,6 @@ export default {
   'say.deny': 'The microphone is not allowed. Try the one on your keyboard',
   'say.fail': 'That was not understood. Please say it again',
   'say.off': 'Not connected to the PC. Your text is kept',
+  'v.monitor': 'Monitor {n}',
+  'v.monitors': 'All at once',
 };
