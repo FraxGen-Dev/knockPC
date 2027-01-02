@@ -19,12 +19,15 @@ test('the address is found, and not taken from look-alikes', async () => {
   assert.equal(url, 'https://two-words.trycloudflare.com');
 });
 test('a tunnel that stops, hangs or is missing says why', async () => {
-  const [stopped, hung, missing] = await Promise.all([
+  const [stopped, cut, busy, hung, missing] = await Promise.all([
     fake(SAY('2027-01-01T00:00:00Z ERR no such host') + 'process.exitCode=1'),
+    fake(SAY('| https://two-words.trycloudflare.com |') + SAY('2027-01-01T00:00:00Z ERR gone')),
+    fake(SAY('2027-01-01T00:00:00Z ERR Error unmarshaling QuickTunnel response: error code: 1015 status_code="429 Too Many Requests"')),
     fake('setInterval(()=>{},1e4)', { more: { limitMs: 700 } }),
     fake('', { more: { command: 'C:/no/such/cloudflared.exe' } }),
   ]);
-  assert.deepEqual([stopped.reason, hung.reason, missing.reason], [{ code: 'stopped', text: 'ERR no such host' }, { code: 'slow' }, { code: 'missing' }]);
+  assert.equal(busy.reason.code, 'busy');
+  assert.deepEqual([stopped.reason, cut.reason, hung.reason, missing.reason], [{ code: 'slow', text: 'ERR no such host' }, { code: 'stopped', text: 'ERR gone' }, { code: 'slow' }, { code: 'missing' }]);
 });
 test('strangers are told apart from the owner and the system', () => {
   assert.deepEqual(strangers('x\r\nD:AI(A;OICIID;0x1301bf;;;BU)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;S-1-5-21-1)(D;;FA;;;WD)', 'S-1-5-21-1'), ['BU']);

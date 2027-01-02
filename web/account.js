@@ -1,5 +1,5 @@
 // The form that makes an account: name and password, then the authenticator. Used for the first setup and by root's page.
-import { dress, t, told } from '/i18n';
+import { dress, sixDigits, t, told } from '/i18n';
 
 const HTML = `<form class="one"><h1></h1><p class="about"></p>
 <label for="user" data-t="user"></label><input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
@@ -9,7 +9,7 @@ const HTML = `<form class="one"><h1></h1><p class="about"></p>
 <details><summary data-t="more"></summary><label for="own" data-t="ownKey"></label><input id="own" autocomplete="off" spellcheck="false"></details>
 <button class="main" data-t="next"></button><button type="button" class="back" id="stop1" data-t="cancel"></button></form>
 <form class="two" hidden><h1 data-t="app.title"></h1><div id="newKey"><p data-t="app.about"></p><img class="qr" id="keyQr" data-alt="qr.app"><details><summary data-t="app.noScan"></summary><p class="hint" data-t="app.key"></p><code id="secret"></code></details></div>
-<label for="code" data-t="code6"></label><input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required><button class="main" data-t="confirm"></button><button type="button" class="back" id="back" data-t="back"></button></form>
+<label for="code" data-t="code6"></label><input id="code" class="code" inputmode="numeric" maxlength="16" pattern="[0-9]{6}" autocomplete="off" required><button class="main" data-t="confirm"></button><button type="button" class="back" id="back" data-t="back"></button></form>
 <div class="error" role="alert"></div>`;
 
 /** kind: root (first), change, add or renew. Calls step(1 or 2) as it goes and done() at the end. */
@@ -61,6 +61,7 @@ export function openAccount(root, { kind, user = '', ask, step = () => {}, done,
     done();
   };
   two.addEventListener('submit', (e) => { e.preventDefault(); finish(); });
+  sixDigits($('code'));
   $('code').addEventListener('input', () => { if (/^\d{6}$/.test($('code').value)) finish(); });
   $('back').addEventListener('click', () => go(1));
   $('stop1').addEventListener('click', () => { root.replaceChildren(); cancel(); });

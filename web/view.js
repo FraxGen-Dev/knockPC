@@ -437,6 +437,7 @@ window.addEventListener('keyup', (e) => {
   if (!down.delete(code)) return;
   e.preventDefault();
   say(`ku ${code}`);
+  if (e.key === 'Meta') for (const c of [...down]) { down.delete(c); say(`ku ${c}`); } // a Mac never reports keys let go while Command is down
 });
 // Leaving the window must not leave a key or button stuck on the PC.
 window.addEventListener('blur', () => {

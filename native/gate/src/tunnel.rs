@@ -71,19 +71,25 @@ fn found(app: &App, over: &AtomicBool, url: String) {
     let mut s = app.state();
     if !over.load(SeqCst) { s.public = Some(url); drop(s); app.log("open", json!({})); }
 }
+/// What to tell about one that never had an address: Cloudflare gave none just now, or it was not reached at all.
+fn unopened(code: &str, text: &str) -> &'static str {
+    if code == "missing" { return "missing"; }
+    if ["service answered", "429", "1015", "uickTunnel", "uick Tunnel"].iter().any(|w| text.contains(w)) { "busy" } else { "slow" }
+}
 /// The problem is told only if this is still the tunnel in use. After a long sleep or outage Cloudflare no longer knows
 /// the old address. Remote access was left on, so it goes on with a new one until it is turned off or its time is up.
 fn end(app: &Arc<App>, t: &Tunnel, code: &str, text: String) {
     if t.over.swap(true, SeqCst) { return; }
-    let why = json!({ "code": code, "text": text });
+    let why = json!({ "code": code, "text": &text });
     let mut s = app.state();
     if !s.tunnel.as_ref().is_some_and(|now| Arc::ptr_eq(&now.over, &t.over)) { return; } // turned off this very moment
     let (worked, again) = (s.public.is_some(), t.again.load(SeqCst));
     let Some(at) = (worked || again).then(|| s.at.parse().ok()).flatten() else {
         drop(s);
         app.close_tunnel();
+        let why = json!({ "code": unopened(code, &text), "text": text });
         app.state().problem = why.clone();
-        return app.log("tunnel.bad", why);
+        return app.log("tunnel.bad.start", why);
     };
     let next = Tunnel::default();
     next.again.store(true, SeqCst);
@@ -113,6 +119,11 @@ fn other(app: Arc<App>, target: String, t: Tunnel) {
         }
         if named.load(SeqCst) || !why.is_empty() { end("stopped", why) } else { end("slow", String::new()) }
     });
+}
+#[cfg(test)]
+#[test]
+fn reasons() {
+    for (code, text, told) in [("stopped", "the tunnel service answered 429", "busy"), ("stopped", "Error unmarshaling QuickTunnel response: error code: 1015", "busy"), ("stopped", "api.trycloudflare.com: name not found", "slow"), ("slow", "", "slow"), ("missing", "", "missing")] { assert_eq!(unopened(code, text), told, "{text}"); }
 }
 #[cfg(test)]
 #[test]

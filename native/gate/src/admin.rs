@@ -67,7 +67,7 @@ pub fn act(app: &App, key: &str, action: &str, form: &Value) -> Result<Option<Va
             let mut s = app.state();
             let mut list = s.sessions.list();
             for x in &mut list { x["self"] = (x["id"] == me).into(); }
-            json!({ "users": s.users.list(), "sessions": list, "blocked": s.blocked.list(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "open": s.public.is_some(), "closesAt": s.closes_at })
+            json!({ "users": s.users.list(), "sessions": list, "blocked": s.blocked.list(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "rootFree": s.root_limiter.minutes(true) == 0, "open": s.public.is_some(), "closesAt": s.closes_at })
         }
         "begin" => { let (p, answer) = begin(app, form, false)?; app.state().sessions.get(key).ok_or(Fail::Bad)?.pending = Some(p); answer }
         "confirm" => {

@@ -2,6 +2,6 @@
 <body><main class="card"><header class="brand"><strong>KnockPC</strong><select id="lang" data-label="language"></select></header>
 <form id="form" method="post"><input id="user" data-hint="user" data-label="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
 <div class="peek"><input id="password" data-hint="password" data-label="password" type="password" autocomplete="current-password" required><button type="button" class="bare" id="peek" data-icon="eye" aria-pressed="false" data-t="show"></button></div>
-<input id="code" data-hint="code6" data-label="code6" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required>
+<input id="code" data-hint="code6" data-label="code6" inputmode="numeric" autocomplete="one-time-code" maxlength="16" pattern="\d{6}" required>
 <button class="main" id="go" data-t="login" disabled></button><div class="error" id="error" role="alert"></div><details id="lost" hidden><summary data-t="in.lost"></summary><p class="hint" data-t="in.lost.how"></p></details></form></main>
 <script type="module" src="/login-script"></script></body></html>

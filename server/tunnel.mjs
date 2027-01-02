@@ -38,7 +38,8 @@ export function openTunnel({ target, folder, onUrl, onEnd, command = findCloudfl
   child.on('error', (e) => end(e.code === 'ENOENT' ? { code: 'missing' } : { code: 'stopped', text: e.message }));
   child.on('close', () => {
     const why = seen.split('\n').filter((l) => /\b(ERR|error|failed)\b/i.test(l)).at(-1)?.replace(/^\S+Z\s+/, '').trim().slice(0, 200);
-    end({ code: 'stopped', text: why ?? '' });
+    // Without an address it was never on: Cloudflare gave none just now, or it was not reached at all.
+    end({ code: found ? 'stopped' : /\b(429|1015)\b|quick ?tunnel/i.test(seen) ? 'busy' : 'slow', text: why ?? '' });
   });
   return { stop: () => end(null) };
 }

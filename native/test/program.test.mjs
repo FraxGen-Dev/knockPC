@@ -84,7 +84,8 @@ test('the program', { concurrency: 4 }, async (t) => {
       const robots = await get('/robots.txt', {}); assert.deepEqual(robots, [200, 'User-agent: *\nDisallow: /\nDisallow: /*\n']);
       const r = await p.login(root, at('2001:db8:1:2::9'), step() - 1), R = { cookie: r.cookie }, status = async () => (await p.post('/admin/status', {}, R)).json();
       for (let i = 1; i <= 5; i++) assert.equal((await bad('x', `2001:db8:1:2::${i}`)).status, i < 5 ? 401 : 403, `try ${i}`);
-      for (const path of ['/', '/style', '/login-script']) { const [code, text] = await get(path, at('2001:db8:1:2:ffff::1')); assert.equal(code, 403); assert.match(text, /막힌[^]*blocked/); }
+      for (const path of ['/', '/style', '/login-script']) { const [code, text] = await get(path, at('2001:db8:1:2:ffff::1')); assert.equal(code, 403); assert.match(text, /<html lang="en">[^]*막혀[^]*blocked/); }
+      const own = await fetch(p.gate, { headers: { ...at('2001:db8:1:2::1'), 'accept-language': 'fr;q=0.9, ja-JP, en' } }); assert.match(await own.text(), /<html lang="ja">/); assert.match(own.headers.get('content-security-policy'), /^default-src 'none'; style-src 'unsafe-inline'/); assert.match((await fetch(p.gate)).headers.get('content-security-policy'), /style-src 'self'/);
       assert.equal((await p.post('/login', p.form(root), at('2001:db8:1:2::7'))).status, 403, 'nothing gets in from there');
       assert.equal((await get('/', { ...at('2001:db8:1:2::9'), ...R }))[0], 200, 'someone signed in goes on from the same Wi-Fi');
       assert.equal((await get('/', { ...at('2001:db8:1:2::9'), cookie: r.cookie.split('; ').find((c) => c.startsWith('known=')) }))[0], 200, 'a device that signed in before');
@@ -100,6 +101,19 @@ test('the program', { concurrency: 4 }, async (t) => {
       assert.equal((await get('/', at('192.0.2.7')))[0], 200);
       for (let i = 0; i < 6; i++) await bad('x', '127.0.0.1'); // what a page of this PC sends carries no such address
       assert.equal((await get('/', {}))[0], 200);
+    }),
+    go('a code used a moment ago is told apart, and never counts as a wrong try', {}, async (p) => {
+      const [u] = p.users, at = { 'cf-connecting-ip': '192.0.2.30' }, now = step(); // the half minute may change on the way
+      assert.equal((await p.login(u, {}, now)).status, 200);
+      for (let i = 0; i < 7; i++) { const r = await p.login(u, at, now); assert.deepEqual([r.status, r.body], [401, { error: 'used' }]); }
+      assert.deepEqual((await p.post('/login', { ...p.form(u, now), password: 'wrong password' }, at).then((r) => r.json())), { error: 'wrong' }, 'says nothing unless the password is right');
+      assert.equal((await p.login(u, at, now + 1)).status, 200);
+    }),
+    go('the log is set aside when it grows, and still shown', { files: { 'events.jsonl': `${JSON.stringify({ t: 1, e: 'old', text: 'x'.repeat(1000) })}\n`.repeat(2200) } }, async (p) => {
+      const r = await p.login(p.users[0]), { events } = await (await p.post('/admin/history', {}, { cookie: r.cookie })).json();
+      assert.equal(events.length, 500);
+      assert.deepEqual([events[0].e, events.at(-1).e], ['login.ok', 'old']);
+      assert.ok(readFileSync(join(p.dir, 'events.jsonl'), 'utf8').length < 10_000);
     }),
     go('what was blocked stays blocked after a restart', { files: { 'blocked.json': JSON.stringify([{ from: '192.0.2.9', device: 'X', t: 1 }]) } }, async (p) => {
       assert.equal((await fetch(p.gate, { headers: { 'cf-connecting-ip': '192.0.2.9' } })).status, 403);

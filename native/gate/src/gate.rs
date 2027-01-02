@@ -7,7 +7,13 @@ include!(concat!(env!("OUT_DIR"), "/files.rs")); // FILES: (name, type, plain, b
 
 const JSON: &str = "application/json";
 
-const BLOCKED: &str = "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='color-scheme' content='light dark'><title>KnockPC</title><h1>KnockPC</h1><p lang='ko'>5번 넘게 틀려 막힌 기기입니다. 주인에게 풀어 달라고 하세요.</p><p lang='en'>This device was blocked after too many wrong tries. Ask the owner to unblock it.</p><p lang='ja'>まちがいが続いたため、この機器はブロックされました。持ち主に解除を頼んでください。</p><p lang='zh'>此设备因多次输错已被阻止。请联系主人解除。</p><p lang='ru'>Устройство заблокировано: слишком много ошибок. Попросите владельца снять блокировку.</p>";
+/// The only page a blocked device gets, in its own language. It brings its looks along, since nothing else is served to it.
+fn shut_out(c: &mut Conn, req: &Request) -> io::Result<()> {
+    let asked = req.head("accept-language").unwrap_or("").to_ascii_lowercase();
+    let lang = asked.split(',').find_map(|l| store::LANGS.iter().find(|k| l.trim().starts_with(**k))).unwrap_or(&"en");
+    let page = FILES.iter().find(|f| f.0 == "blocked.html").map_or(String::new(), |f| String::from_utf8_lossy(f.2).replacen("<html lang=\"en\">", &format!("<html lang=\"{lang}\">"), 1));
+    c.reply(403, "text/html; charset=utf-8", "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n", page.as_bytes(), false).and(Err(io::ErrorKind::ConnectionAborted.into()))
+}
 
 /// What anyone may fetch: the look and the words.
 pub fn public(path: &str) -> Option<&'static str> {
@@ -101,7 +107,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
     let path = req.path().to_string();
     // Cloudflare puts "Allow: /" for everyone in front of this; the longer rule wins over it.
     if path == "/robots.txt" { return c.reply(200, "text/plain", "", b"User-agent: *\nDisallow: /\nDisallow: /*\n", false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
-    if a.blocked() { return c.reply(403, "text/html; charset=utf-8", "", BLOCKED.as_bytes(), false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
+    if a.blocked() { return shut_out(c, req); }
     if req.method == "POST" {
         if !a.same_origin() { return c.reply(403, JSON, "", br#"{"error":"origin"}"#, false).and(Err(io::ErrorKind::ConnectionAborted.into())); }
         if path == "/login" {
@@ -206,6 +212,12 @@ fn login(app: &App, form: &Value, known: Option<&str>, from: String, device: Str
     let totp = person["totp"].as_str().unwrap_or("");
     let step = auth::match_code(totp, text("code", 16), s.steps.get(totp).copied().unwrap_or(0), now());
     let still = user.as_ref().is_some_and(|u| s.users.find(u["user"].as_str().unwrap_or("")) == Some(u));
+    // All right, but the code let someone in already, as when two devices sign in within half a minute. Not a wrong try, and the owner is told to wait for the next one.
+    if still && pass && step == 0 && auth::match_code(totp, text("code", 16), 0, now()) > 0 {
+        drop(s);
+        app.log("login.bad", json!({ "from": from, "device": device }));
+        return Err((401, json!({ "error": "used" })));
+    }
     if !(still && pass && step > 0) {
         counter(&mut s, known, root).fail(now());
         let place = store::Blocked::place(&from);
@@ -241,7 +253,7 @@ fn upgrade(app: &Arc<App>, mut c: Conn, req: Request) {
         mine.active = now();
         if !view { if let Some(old) = s.solo.replace(sock.clone()) { old.close(1000, "replaced"); } } // Windows allows one Remote Desktop screen at a time
     }
-    let (how, facts) = (if view { "view" } else { "solo" }, json!({ "user": me.user, "from": from }));
+    let (how, facts) = (if view { "view" } else { "solo" }, json!({ "user": me.user, "from": from, "id": me.key[..8] }));
     app.log(&format!("{how}.start"), facts.clone());
     let word = Arc::new(OnceLock::new());
     let ticker = { let (app, key, sock, word) = (app.clone(), me.key.clone(), sock.clone(), word.clone()); crate::small(move || tick(&app, &key, &sock, view, &word)) };

@@ -152,7 +152,7 @@ const app = {
         if (tunnel !== mine) return;
         app.closeTunnel();
         problem = reason;
-        log('tunnel.bad', reason);
+        log(reason.code === 'stopped' ? 'tunnel.bad' : 'tunnel.bad.start', reason);
       },
     });
     platform.stayAwake().then((child) => { if (tunnel === mine) awake = child; else child?.kill(); }).catch(() => {});

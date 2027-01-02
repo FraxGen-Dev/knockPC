@@ -36,7 +36,7 @@ impl App {
     pub fn log(&self, e: &str, facts: Value) { self.events.log(e, facts); }
     fn status(&self) -> Value {
         let s = self.state();
-        json!({ "root": s.users.root().is_some(), "cloudflared": true, "install": "", "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "qr": s.public.as_deref().map(admin::qr_of) })
+        json!({ "root": s.users.root().is_some(), "cloudflared": true, "install": "", "localUrl": format!("http://{}", s.at), "publicUrl": s.public, "opening": s.tunnel.is_some() && s.public.is_none(), "hours": s.hours, "closesAt": s.closes_at, "problem": s.problem, "unreachable": s.unreachable, "watching": s.sessions.watching(), "lockedMinutes": s.limiter.minutes(false).max(s.root_limiter.minutes(true)), "rootFree": s.root_limiter.minutes(true) == 0, "qr": s.public.as_deref().map(admin::qr_of) })
     }
     /// Also works while open: the time then counts from now.
     fn set_hours(&self, next: Option<u64>) -> Result<Value, Fail> {

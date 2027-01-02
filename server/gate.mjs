@@ -8,7 +8,7 @@ import { constants, createBrotliCompress } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { Known, Limiter, Sessions, checkPassword, hashPassword, matchCode, newSecret } from './auth.mjs';
 import { DEFAULTS } from './shortcuts.mjs';
-import { SAY, createBlocked, place } from './blocked.mjs';
+import { createBlocked, place, shutOut } from './blocked.mjs';
 import { createUsers, deviceName } from './users.mjs';
 import { createAdmin } from './admin.mjs';
 import { platform } from './platform/index.mjs';
@@ -115,7 +115,13 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     const passOk = await checkPassword(text(body.password), password);
     const step = matchCode(totp, text(body.code), usedSteps.get(totp));
     const device = deviceName(req.headers['user-agent']);
-    if (!(user && passOk && step && users.find(user.user) === user)) {
+    const still = user && passOk && users.find(user.user) === user;
+    // All right, but the code let someone in already, as when two devices sign in within half a minute. Not a wrong try, and the owner is told to wait for the next one.
+    if (still && !step && matchCode(totp, text(body.code))) {
+      log('login.bad', { from: from(req), device });
+      return json(res, 401, { error: 'used' });
+    }
+    if (!(still && step)) {
       limit.fail();
       log('login.bad', { from: from(req), device }); // not the name: people type passwords there by mistake
       if (strange && blocked.wrong(at, device, root)) {
@@ -139,7 +145,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
       // Cloudflare puts "Allow: /" for everyone in front of this; the longer rule wins over it.
       if (path === '/robots.txt') return send(res, 200, 'text/plain', 'User-agent: *\nDisallow: /\nDisallow: /*\n');
       // Shut out after too many wrong tries. Someone signed in, or a device that was, goes on even from the same Wi-Fi.
-      if (req.headers['cf-connecting-ip'] !== undefined && blocked.has(place(from(req))) && !known.limiter(cookie(req, KNOWN)) && !session(req, false)) return send(res, 403, HTML, SAY);
+      if (req.headers['cf-connecting-ip'] !== undefined && blocked.has(place(from(req))) && !known.limiter(cookie(req, KNOWN)) && !session(req, false)) return send(res, 403, HTML, ...shutOut(req.headers['accept-language']));
       if (req.method === 'POST') {
         if (!sameOrigin(req)) return json(res, 403, { error: 'origin' });
         if (path === '/login') {
@@ -224,7 +230,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
     wss.handleUpgrade(req, socket, head, (ws) => {
       user.sockets.add(ws);
       const how = req.url === '/view' ? 'view' : 'solo';
-      log(`${how}.start`, { user: user.user, from: from(req) });
+      log(`${how}.start`, { user: user.user, from: from(req), id: user.key.slice(0, 8) });
       keepAlive(ws);
       if (req.url === '/view') share(ws, user);
       else {
@@ -236,7 +242,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
         user.sockets.delete(ws);
         user.seen = Date.now();
         if (solo === ws) solo = null;
-        log(`${how}.end`, { user: user.user, from: from(req) });
+        log(`${how}.end`, { user: user.user, from: from(req), id: user.key.slice(0, 8) });
       });
     });
   });
@@ -352,7 +358,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
       for (const host of origins.keys()) if (host !== at) origins.delete(host);
       if (url) origins.set(new URL(url).host, url);
     },
-    status: () => ({ watching: wss.clients.size, sessions: sessions.list(), lockedMinutes: Math.ceil(Math.max(limiter.waitMs(), rootLimiter.waitMs(Date.now(), true)) / 60_000) }),
+    status: () => ({ watching: wss.clients.size, sessions: sessions.list(), lockedMinutes: Math.ceil(Math.max(limiter.waitMs(), rootLimiter.waitMs(Date.now(), true)) / 60_000), rootFree: !rootLimiter.waitMs(Date.now(), true) }),
     async close() {
       clearInterval(sweeper);
       for (const child of helpers.keys()) child.stdin.end();

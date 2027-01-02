@@ -17,7 +17,7 @@ test('every language has every word, with the same facts in it', () => {
 });
 test('every word a page or the server asks for exists, and no page holds words of its own', () => {
   const has = (k, where) => assert.ok(k in words.en, `${k} in ${where}`);
-  for (const f of readdirSync(web).filter((f) => /\.(js|html)$/.test(f))) {
+  for (const f of readdirSync(web).filter((f) => /\.(js|html)$/.test(f) && f !== 'blocked.html')) { // that one comes in every language at once, without scripts
     const s = read(f);
     for (const [, k] of s.matchAll(/data-(?:t|label|hint|alt)="([^"]+)"/g)) has(k, f);
     for (const [, k] of s.matchAll(/\bt\('([^']+)'/g)) has(k, f);

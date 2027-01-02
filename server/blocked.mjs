@@ -1,8 +1,14 @@
 // Where too many wrong tries came from. Kept on disk, so turning KnockPC off and on does not let them back in.
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isIPv6 } from 'node:net';
+import { LANGS } from './prefs.mjs';
 
-export const SAY = "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='color-scheme' content='light dark'><title>KnockPC</title><h1>KnockPC</h1><p lang='ko'>5번 넘게 틀려 막힌 기기입니다. 주인에게 풀어 달라고 하세요.</p><p lang='en'>This device was blocked after too many wrong tries. Ask the owner to unblock it.</p><p lang='ja'>まちがいが続いたため、この機器はブロックされました。持ち主に解除を頼んでください。</p><p lang='zh'>此设备因多次输错已被阻止。请联系主人解除。</p><p lang='ru'>Устройство заблокировано: слишком много ошибок. Попросите владельца снять блокировку.</p>";
+/** The only page a blocked device gets, in its own language. It brings its looks along, since nothing else is served to it. */
+export function shutOut(asked = '') {
+  const lang = asked.toLowerCase().split(',').map((l) => LANGS.find((k) => l.trim().startsWith(k))).find(Boolean) ?? 'en';
+  return [readFileSync(new URL('../web/blocked.html', import.meta.url), 'utf8').replace('<html lang="en">', `<html lang="${lang}">`),
+    { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }];
+}
 
 /** One home or phone gets a whole /64 of IPv6, so that is what counts as one place. */
 export function place(from) {

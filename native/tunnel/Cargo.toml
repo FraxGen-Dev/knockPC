@@ -1,6 +1,6 @@
 [package]
 name = "knock-tunnel"
-version = "3.0.8"
+version = "3.0.9"
 edition = "2021"
 # Parts are rewritten from cloudflared (Apache-2.0); see NOTICE.
 license = "MIT AND Apache-2.0"

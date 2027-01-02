@@ -16,6 +16,8 @@ export function dress(root) {
   for (const [name, set] of [['t', (e, v) => { e.textContent = v; }], ['label', (e, v) => e.setAttribute('aria-label', v)], ['hint', (e, v) => { e.placeholder = v; }], ['alt', (e, v) => { e.alt = v; }]])
     for (const e of root.querySelectorAll(`[data-${name}]`)) set(e, t(e.dataset[name]));
 }
+/** A code written as the app shows it, "123 456", or in full-width digits, counts too. */
+export const sixDigits = (input) => input.addEventListener('input', (e) => { if (e.isComposing) return; const clean = input.value.normalize('NFKC').replace(/\D/g, '').slice(0, 6); if (clean !== input.value) input.value = clean; });
 /** Fills a <select> with the languages. */
 export function choices(select, change) {
   select.replaceChildren(...Object.entries(LANGS).map(([v, name]) => Object.assign(document.createElement('option'), { value: v, textContent: name, lang: v })));

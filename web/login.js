@@ -1,10 +1,11 @@
-import { choices, lang, speak, t } from '/i18n';
+import { choices, lang, sixDigits, speak, t } from '/i18n';
 
 const $ = (id) => document.getElementById(id);
 const to = new URLSearchParams(location.search).get('to') === 'admin' || location.pathname === '/admin' ? '/admin' : '/';
 let chosen = ''; // a language picked here becomes this person's own
 await speak();
 choices($('lang'), async (l) => { chosen = l; await speak(l); });
+sixDigits($('code'));
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('go').disabled = true;
@@ -20,7 +21,7 @@ $('form').addEventListener('submit', async (e) => {
     }
     if (res.status === 403) return location.reload(); // blocked: the PC says so itself
     const reply = await res.json().catch(() => ({}));
-    $('error').textContent = reply.error === 'locked' ? t('in.locked', { n: reply.minutes }) : t(reply.error === 'wrong' ? 'in.wrong' : 'in.later');
+    $('error').textContent = reply.error === 'locked' ? t('in.locked', { n: reply.minutes }) : reply.error === 'used' ? t('in.used') : reply.error === 'wrong' ? [t('in.wrong'), location.protocol === 'https:' && t('in.care')].filter(Boolean).join(' ') : t('in.later');
   } catch { $('error').textContent = t('in.noReach'); }
   $('code').value = '';
   $('go').disabled = false;

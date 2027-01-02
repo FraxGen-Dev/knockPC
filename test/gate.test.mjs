@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
-import { createBlocked, place } from '../server/blocked.mjs';
+import { createBlocked, place, shutOut } from '../server/blocked.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -227,6 +227,18 @@ test('a device that goes wrong five times is shut out, and stays so', () => {
     assert.equal(blocked.wrong('192.0.2.3', 'X', true), true, 'even root\'s name has an end');
     assert.deepEqual(['2001:db8::1', '2001:0DB8:0:0:5::', '::ffff:1.2.3.4', '1.2.3.4'].map(place), ['2001:db8:0:0::', '2001:db8:0:0::', '1.2.3.4', '1.2.3.4']);
   });
+});
+
+test('a code used a moment ago is told apart, and never counts as a wrong try', () => withGate({}, async (gate) => {
+  const at = { 'cf-connecting-ip': '192.0.2.30' }, now = step(), same = good(now); // the half minute may change on the way
+  assert.equal((await post(gate, '/login', same)).status, 200);
+  for (let i = 0; i < 7; i++) assert.deepEqual(await (await post(gate, '/login', same, at)).json(), { error: 'used' });
+  assert.deepEqual(await (await post(gate, '/login', { ...same, password: 'no' }, at)).json(), { error: 'wrong' });
+  assert.equal((await post(gate, '/login', good(now + 1), at)).status, 200);
+}));
+
+test('a blocked device is told in its own language', () => {
+  for (const [asked, lang] of [['ko-KR,en;q=0.5', 'ko'], ['fr, zh-CN', 'zh'], ['fr', 'en'], [undefined, 'en']]) assert.ok(shutOut(asked)[0].includes(`<html lang="${lang}">`), lang);
 });
 
 test('wrong tries at other names never keep root out', () => withGate({}, async (gate) => {

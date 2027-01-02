@@ -69,7 +69,8 @@ impl Conn {
     pub fn reply(&mut self, status: u16, kind: &str, extra: &str, body: &[u8], stay: bool) -> io::Result<()> {
         let word = match status { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 429 => "Too Many Requests", _ => "Error" };
         let cache = if extra.contains("Cache-Control") { "" } else { "Cache-Control: no-store\r\n" };
-        let mut out = format!("HTTP/1.1 {status} {word}\r\n{SECURITY}{cache}Content-Type: {kind}\r\nContent-Length: {}\r\n{extra}{}\r\n", body.len(), if stay { "" } else { "Connection: close\r\n" }).into_bytes();
+        let security = if extra.contains("Content-Security-Policy") { SECURITY.split_once("\r\n").map_or("", |s| s.1) } else { SECURITY }; // a page with its own rules
+        let mut out = format!("HTTP/1.1 {status} {word}\r\n{security}{cache}Content-Type: {kind}\r\nContent-Length: {}\r\n{extra}{}\r\n", body.len(), if stay { "" } else { "Connection: close\r\n" }).into_bytes();
         if body.len() < 4096 { out.extend_from_slice(body); return self.stream.write_all(&out); }
         self.stream.write_all(&out)?;
         self.stream.write_all(body)

@@ -5,6 +5,7 @@ import { choices, lang, speak, t, told } from '/i18n';
 const $ = (id) => document.getElementById(id);
 const key = location.hash.slice(1);
 let state = {};
+let lost = false;
 let step = 0; // 1 to 3 while setting up
 const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // unchanged text keeps a selection
 async function ask(action, body = {}) {
@@ -22,7 +23,8 @@ function hoursRow() {
   $('hours').replaceChildren($('hours').querySelector('legend'), ...made);
 }
 async function refresh() {
-  try { state = await ask('status'); } catch { put('error', t('off')); $('ready').hidden = true; return; }
+  try { state = await ask('status'); } catch { lost = true; put('error', t('off')); $('ready').hidden = true; return; }
+  if (lost) { lost = false; put('error', ''); }
   if (!state.root && !step) return setup();
   $('setup').hidden = !step;
   $('ready').hidden = !!step;
@@ -34,7 +36,7 @@ async function refresh() {
   put('about', [
     !open && !state.opening && state.problem && t(`tu.${state.problem.code}`),
     state.unreachable && t('ab.unreachable'),
-    state.lockedMinutes && t('locked', { n: state.lockedMinutes }),
+    state.lockedMinutes && t(state.rootFree ? 'locked.others' : 'locked', { n: state.lockedMinutes }),
     open && state.watching && t('ab.watching', { n: state.watching }),
     open && until && t('ab.until', { t: until }),
   ].filter(Boolean).join(' '));

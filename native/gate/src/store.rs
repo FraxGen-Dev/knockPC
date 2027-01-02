@@ -176,14 +176,13 @@ impl Blocked {
 }
 
 /// The log: one JSON line for each event, as a code and its facts, so any language can show it. See "ev." in web/words.
-pub struct Events { path: PathBuf, older: PathBuf }
+pub struct Events { path: PathBuf, before: PathBuf, older: PathBuf }
 impl Events {
     pub fn open(dir: &Path) -> Self {
-        let path = dir.join("events.jsonl");
-        if fs::metadata(&path).is_ok_and(|m| m.len() > 2 << 20) { let _ = fs::rename(&path, dir.join("events-old.jsonl")); }
-        Self { path, older: dir.join("log.txt") }
+        Self { path: dir.join("events.jsonl"), before: dir.join("events-old.jsonl"), older: dir.join("log.txt") }
     }
     pub fn log(&self, e: &str, facts: Value) {
+        if fs::metadata(&self.path).is_ok_and(|m| m.len() > 2 << 20) { let _ = fs::rename(&self.path, &self.before); } // it may stay on for months
         let mut line = Map::from_iter([("t".to_string(), json!(now())), ("e".to_string(), json!(e))]);
         if let Value::Object(f) = facts { line.extend(f); }
         let mut how = fs::OpenOptions::new();
@@ -195,8 +194,12 @@ impl Events {
     /// Newest first. Lines from before this format are shown as they were written.
     pub fn history(&self) -> Vec<Value> {
         const MAX: usize = 500;
-        let text = fs::read_to_string(&self.path).unwrap_or_default();
-        let mut out: Vec<Value> = text.lines().rev().take(MAX).filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let mut out: Vec<Value> = vec![];
+        for path in [&self.path, &self.before] {
+            if out.len() >= MAX { break; }
+            let text = fs::read_to_string(path).unwrap_or_default();
+            out.extend(text.lines().rev().take(MAX - out.len()).filter_map(|l| serde_json::from_str(l).ok()));
+        }
         if out.len() < MAX {
             let old = fs::read_to_string(&self.older).unwrap_or_default();
             out.extend(old.lines().rev().take(MAX - out.len()).filter_map(|l| {
