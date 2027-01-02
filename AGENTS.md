@@ -16,6 +16,7 @@ KnockPC lets a person see and control **their own PC** from a phone's browser, a
 | Signed out after 15 minutes without use | `tick` in `gate.rs` |
 | Windows: the account file is locked with DPAPI, so a copy is useless on another PC or Windows account | `vault` in `native/gate/src/os.rs`, `Users` in `store.rs` |
 | Copied text, pictures, files and sound pass only to and from people with control, never to someone who only watches. What is copied on the PC leaves it only when such a person's page asks. Received files go to `Downloads\KnockPC`, never over another file, are marked as coming from the internet and are never opened. What password managers mark as private is not announced | `native/gate/src/share.rs`, `native/screen/src/clip.rs`, `sound.rs`; the tests about files, the clipboard and sound in `native/test/program.test.mjs` |
+| Speech is turned into text by the phone's browser (which may use Apple's or Google's service), never by KnockPC; the PC gets the text once the person sends it | `web/talk.js` |
 | No telemetry, no update check, no account with us | see the network list below |
 | Does not start with the system, needs no administrator rights, writes no registry entries | no such code; search for it |
 

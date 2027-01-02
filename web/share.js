@@ -185,6 +185,8 @@ export function createShare({ say, post, paste, send64, press, note, withMouse }
 
   // --- Ctrl+C and Ctrl+V on another PC reach over, as if both were one ---
   let waiting = 0;
+  // Ctrl let go, or another key, before the browser said what would be pasted: nothing more is coming, and V must still meet Ctrl.
+  for (const type of ['keydown', 'keyup']) document.addEventListener(type, (e) => { if (waiting && (type === 'keydown' ? !(e.code === 'KeyV' || ['Control', 'Shift'].includes(e.key)) : e.key === 'Control' || e.key === 'Shift')) plain(); }, true);
   const plain = () => { clearTimeout(waiting); waiting = 0; say('kd 47'); say('ku 47'); };
   /** True when the key is dealt with here. Ctrl itself has already gone to the PC. */
   function key(e) {
@@ -253,7 +255,15 @@ export function createShare({ say, post, paste, send64, press, note, withMouse }
     };
     connect();
   }
-  document.addEventListener('pointerdown', () => { if (ear && ear.ctx.state !== 'running') ear.ctx.resume().catch(() => {}); }, true); // a call or another app stopped it
+  document.addEventListener('pointerdown', () => { if (ear && !ear.mute && ear.ctx.state !== 'running') ear.ctx.resume().catch(() => {}); }, true); // a call or another app stopped it
+
+  /** Silent while the phone listens; an iPhone cannot do both. */
+  function quiet(on) {
+    if (!ear) return;
+    ear.mute = on;
+    if (navigator.audioSession) navigator.audioSession.type = on ? 'auto' : 'playback';
+    (on ? ear.ctx.suspend() : ear.ctx.resume()).catch(() => {});
+  }
 
   // --- the sheet ---
   function open() { $('share').hidden = false; }
@@ -266,5 +276,5 @@ export function createShare({ say, post, paste, send64, press, note, withMouse }
   $('takeCopied').addEventListener('click', () => { close(); get(); });
   $('openFolder').addEventListener('click', () => { close(); post('/folder').catch(() => {}); });
   $('soundTile').addEventListener('click', () => sound(!ear));
-  return { open, pasteHere, copied, said, key, stop() { sound(false); hush(); close(); if (busy) { busy.stop = true; busy.cut?.abort(); } } };
+  return { open, quiet, pasteHere, copied, said, key, stop() { sound(false); hush(); close(); if (busy) { busy.stop = true; busy.cut?.abort(); } } };
 }

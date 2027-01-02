@@ -105,6 +105,7 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | Scroll | Slide up or down on the wheel in the middle |
 | See it bigger | Spread two fingers |
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest. Under **More (···)** you can switch to your phone's own keyboard |
+| Speak instead of typing | Press the **microphone**, speak, look it over, then press **Type it + Enter** |
 | Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
 | Send photos or files to the PC | Press **Share (the two arrows)**. They land in **Downloads > KnockPC**, ready to be pasted |
 | Take what you copied on the PC | Press **Copy** or **Get** when it appears, or open **Share** |
@@ -130,6 +131,7 @@ Open **Manage users**. There you can add a person, choose **View only** or **Vie
 - Your account is stored only on your PC. Nothing about your use is collected or sent.
 - Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.
 - Only people with **View and control** can copy, move files or hear the sound. Files you send are never opened by KnockPC, and the history shows which ones went where.
+- When you speak, your phone's browser turns it into text, usually with the help of its maker (Apple or Google). KnockPC gets only the text, and only after you send it.
 - Use it only on PCs that are yours. For a work PC, ask first.
 - The account file is locked. Someone who takes the whole KnockPC folder cannot open it.
 - A Windows PC does not show its own screen to itself. Opened there, you can only manage people.

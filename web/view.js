@@ -23,7 +23,7 @@ let cursor = { x: 0, y: 0 };
 const withMouse = matchMedia('(hover: hover) and (pointer: fine)').matches; // another PC rather than a phone
 let steering = 0; // until when this phone, not the PC, decides where the cursor is drawn
 let typing = null; // what is being written with the phone's own keyboard
-const share = { said() {}, key: () => false, copied() {}, stop() {}, pasteHere: null }; // filled below where this PC can do it
+const share = { said() {}, key: () => false, copied() {}, stop() {}, quiet() {}, pasteHere: null }; // filled below where this PC can do it
 const say = (line) => { share.said(line); if (/^(kd|d|v|p|c|t) /.test(`${line} `)) typing?.settle(); out(line); };
 const out = (line) => { if ((!watching || ['n', 's', 'z'].includes(line[0])) && ws?.readyState === 1) ws.send(line); };
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -256,6 +256,17 @@ if (me.share) {
   $('swap').hidden = false;
   if (withMouse) $('paste').after($('swap'));
 }
+let talk = null;
+$('say').addEventListener('click', async () => {
+  $('say').blur();
+  if (!talk) {
+    const { createTalk } = await import('/talk').catch(() => ({}));
+    if (!createTalk) return note(t('v.noReach'));
+    talk ??= createTalk({ type, paste, press, note, ready: () => ws?.readyState === 1 && $('stop').hidden, quiet: (on) => share.quiet(on), active() { if (Date.now() - touched > 30_000) { touched = Date.now(); post('/active').catch(() => {}); } } });
+  }
+  keyboard.reset();
+  if (inside) talk.open();
+});
 if (!withMouse && !watching) $('combo').prepend($('menu')); // there it only holds what a terminal adds
 $('wide').hidden = $('mwide').hidden = !document.documentElement.requestFullscreen;
 $('put').addEventListener('click', () => { $('put').blur(); pasteHere(); });
@@ -436,7 +447,7 @@ const SCAN = { Escape: 1, Minus: 12, Equal: 13, Backspace: 14, Tab: 15, BracketL
 for (let i = 1; i <= 10; i++) SCAN[`F${i}`] = 58 + i;
 window.addEventListener('keydown', (e) => {
   const code = SCAN[e.code];
-  if (!code || !inside || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || !$('share').hidden || $('tour') || term) return;
+  if (!code || !inside || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || !$('share').hidden || !$('talk').hidden || $('tour') || term) return;
   if (share.key(e)) return; // what was copied here comes along
   e.preventDefault();
   down.add(code);
@@ -651,7 +662,7 @@ upright.addEventListener('change', () => {
 });
 for (const id of ['name', 'words']) for (const t of ['focus', 'blur']) $(id).addEventListener(t, () => setTimeout(layout, 60));
 // The page itself never zooms, scrolls or bounces; only the button lists scroll. Safari needs each of these.
-document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #share, #term, input, textarea')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #share, #talk, #term, input, textarea')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { for (const b of [...held]) button(b, false); return keyboard.reset(); } // nothing stays pressed on the PC
@@ -668,6 +679,7 @@ function lobby() {
   asleep = false;
   closeTour?.();
   share.stop();
+  talk?.close();
   for (const b of [...held]) button(b, false);
   release();
   const old = ws;
