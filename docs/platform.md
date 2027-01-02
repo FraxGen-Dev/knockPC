@@ -29,6 +29,7 @@ Out: `[u32 little-endian length][1 byte type][body]`, length counting the type b
   - `kind`: `screen` or `terminal`. `battery`: -1 when there is none. `hangul`: the input method of the focused window is on (Hangul, kana, pinyin). `keys`: what the PC makes of plain scancodes, `us`, `jis`, `ru` or `other`. `caps`: Caps Lock is on; leave it out when unknown. `langs`: the languages the PC has input for, its default first (`ko`, `en`, `ja`, `zh`, `ru`, `other`); only their keyboards are offered. Left out: all are.
   - `usable:false` may carry `"why"`: `locked`, `permission` or `no-screen`.
 - type 5, terminal output bytes (only `kind: terminal`).
+- type 6, something was copied on the PC: `text`, `image` or `files`, never what it holds (Windows only so far). The page asks for it with `/clip`.
 
 In: one command per line, already checked by `isCommand` in `server/screen.mjs`.
 
@@ -44,5 +45,6 @@ In: one command per line, already checked by `isCommand` in `server/screen.mjs`.
 | `v n` | tap a key by Windows virtual key: 19 Pause, 21 Hangul/Kana, 25 Hanja/Kanji, 28 Convert, 29 Nonconvert, 44 Print Screen |
 | `t base64` | type this UTF-8 text as characters, whatever the keyboard layout |
 | `c base64`, `p` | collect text, then put it on the clipboard and paste it |
+| `q` | put the collected text on the clipboard without pasting (Windows only so far) |
 | `k base64` | terminal: raw input bytes |
 | `z cols rows` | terminal: size |

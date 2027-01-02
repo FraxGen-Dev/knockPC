@@ -11,6 +11,7 @@ pub struct Conn { pub stream: TcpStream, kept: Vec<u8> }
 pub struct Request { pub method: String, pub url: String, heads: Vec<(String, String)>, length: usize }
 impl Request {
     pub fn head(&self, name: &str) -> Option<&str> { self.heads.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str()) }
+    pub fn length(&self) -> usize { self.length }
     pub fn path(&self) -> &str { self.url.split('?').next().unwrap_or("") }
 }
 
@@ -64,6 +65,25 @@ impl Conn {
         req.length = 0;
         Ok(std::mem::replace(&mut self.kept, rest))
     }
+    /// A body handed on as it comes, never kept whole. Each wait is limited, not the whole: a phone may be slow.
+    pub fn pour(&mut self, req: &mut Request, mut to: impl FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+        let n = self.kept.len().min(req.length);
+        to(&self.kept[..n])?;
+        self.kept.drain(..n);
+        req.length -= n;
+        let mut b = vec![0; 64 << 10];
+        self.stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+        while req.length > 0 {
+            let room = b.len().min(req.length);
+            let n = self.stream.read(&mut b[..room])?;
+            if n == 0 { return Err(io::ErrorKind::UnexpectedEof.into()); }
+            to(&b[..n])?;
+            req.length -= n;
+        }
+        Ok(())
+    }
+    /// The head of a long answer; the caller writes the body itself.
+    pub fn begin(&mut self, kind: &str, extra: &str, length: u64) -> io::Result<()> { self.stream.write_all(format!("HTTP/1.1 200 OK\r\n{SECURITY}Cache-Control: no-store\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\n{extra}\r\n").as_bytes()) }
     pub fn unread(&self, req: &Request) -> bool { req.length > 0 }
     /// `extra` are whole header lines.
     pub fn reply(&mut self, status: u16, kind: &str, extra: &str, body: &[u8], stay: bool) -> io::Result<()> {

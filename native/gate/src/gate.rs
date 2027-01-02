@@ -44,7 +44,7 @@ pub fn is_command(l: &[u8]) -> bool {
     let num = |b: &[u8], max: usize| (1..=max).contains(&b.len()) && b.iter().all(u8::is_ascii_digit);
     let pair = |b: &[u8], a: usize, c: usize| b.iter().position(|x| *x == b' ').is_some_and(|i| num(&b[..i], a) && num(&b[i + 1..], c));
     match l {
-        b"n" | b"s" | b"p" | b"d 0" | b"d 2" | b"u 0" | b"u 2" | b"v 19" | b"v 21" | b"v 25" | b"v 28" | b"v 29" | b"v 44" => true,
+        b"n" | b"s" | b"p" | b"q" | b"d 0" | b"d 2" | b"u 0" | b"u 2" | b"v 19" | b"v 21" | b"v 25" | b"v 28" | b"v 29" | b"v 44" => true,
         [b'a', b' ', r @ ..] => pair(r, 5, 5),
         [b'z', b' ', r @ ..] => pair(r, 3, 3),
         [b'w', b' ', b'0' | b'1', b' ', r @ ..] => num(r.strip_prefix(b"-").unwrap_or(r), 4),
@@ -142,6 +142,8 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
         }
         match path.as_str() {
             "/prefs" => { let form = parse(&c.body(req, max)?); answer(c, form.and_then(|f| app.state().prefs.set(&me.user, &f)).map(|_| Some(json!({ "ok": true })))) }
+            "/send" | "/sent" | "/clip" | "/folder" if crate::os::SHARES && me.access == "control" => crate::share::post(app, c, req, &me.key, &me.user, from),
+            p if p.starts_with("/send/") && crate::os::SHARES && me.access == "control" => crate::share::post(app, c, req, &me.key, &me.user, from),
             "/left" => { c.body(req, max)?; if let Some(s) = app.state().sessions.get(&me.key) { s.left = Some(now()); } yes(c) } // the page was closed or gone back from; the sign-in waits its 15 minutes
             "/active" => { c.body(req, max)?; if let Some(s) = app.state().sessions.get(&me.key) { s.active = now(); } yes(c) }
             "/here" => { let form = parse(&c.body(req, max)?); answer(c, form.map(|f| Some(json!({ "here": mark(format!("i {}", f["word"].as_str().unwrap_or("")).as_bytes()).is_some_and(|w| crate::os::titled(&w)) })))) }
@@ -161,6 +163,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
         if path == "/admin" && me.is_none() { return file(c, req, "login.html"); } // signed out meanwhile and reloaded
         let Some(me) = me else { return blank(c, 404) };
         let (rdp, control) = (crate::os::REMOTE_DESKTOP, me.access == "control");
+        if let Some(p) = path.strip_prefix("/file/").filter(|_| control) { let from = a.from(&c.stream); return crate::share::give(app, c, &me.key, &me.user, from, p); }
         let name = match path.as_str() {
             "/me" => {
                 let s = app.state();
@@ -169,7 +172,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
                 let u = s.users.find(&me.user).cloned().unwrap_or_default();
                 let system = [&u["systemUser"], &u["windowsUser"]].iter().find_map(|v| v.as_str()).map(String::from).unwrap_or_else(crate::os::user);
                 drop(s);
-                let v = json!({ "user": me.user, "role": u["role"], "access": u["access"], "prefs": prefs, "shortcuts": shortcuts, "system": crate::os::NAME, "systemUser": system, "solo": rdp && control });
+                let v = json!({ "user": me.user, "role": u["role"], "access": u["access"], "prefs": prefs, "shortcuts": shortcuts, "system": crate::os::NAME, "systemUser": system, "solo": rdp && control, "share": crate::os::SHARES && control });
                 return c.reply(200, JSON, "", v.to_string().as_bytes(), true);
             }
             "/devices" => {
@@ -177,7 +180,7 @@ fn one(app: &Arc<App>, c: &mut Conn, req: &mut Request) -> io::Result<()> {
                 return c.reply(200, JSON, "", Value::from(list).to_string().as_bytes(), true);
             }
             "/admin" if me.root => "admin.html", "/admin-script" if me.root => "admin.js", "/account" if me.root => "account.js",
-            "/view-script" => "view.js", "/desk-script" => "desk.js", "/keyboard" => "keyboard.js", "/idle" => "idle.js", "/tour" => "tour.js", "/terminal" => "terminal.js", "/xterm" => "xterm.js", "/xterm.css" => "xterm.css", "/layouts" => "layouts.js", "/keys" => "keys.js",
+            "/view-script" => "view.js", "/share" => "share.js", "/desk-script" => "desk.js", "/keyboard" => "keyboard.js", "/idle" => "idle.js", "/tour" => "tour.js", "/terminal" => "terminal.js", "/xterm" => "xterm.js", "/xterm.css" => "xterm.css", "/layouts" => "layouts.js", "/keys" => "keys.js",
             "/solo" if rdp && control => "desk.html", "/engine" if rdp && control => "engine",
             _ => return blank(c, 404),
         };
@@ -239,6 +242,13 @@ fn login(app: &App, form: &Value, known: Option<&str>, from: String, device: Str
 }
 
 fn upgrade(app: &Arc<App>, mut c: Conn, req: Request) {
+    if req.url == "/sound" && crate::os::SHARES {
+        let me = asker(app, &req).filter(|a| a.same_origin()).and_then(|a| a.who(true)).filter(|w| w.access == "control");
+        let Some(me) = me else { let _ = c.reply(403, "text/plain", "", b"", false); return };
+        let Ok(ws) = Ws::accept(c, &req, 1024) else { return };
+        drop(req);
+        return crate::share::sound(app, ws, &me.key);
+    }
     let view = req.url == "/view";
     let me = asker(app, &req).filter(|a| a.same_origin() && (view || req.url == "/rdp")).and_then(|a| a.who(true).map(|w| (w, a.from(&c.stream))));
     let Some((me, from)) = me.filter(|(w, _)| w.access == "control" && (view || crate::os::REMOTE_DESKTOP) || view && w.access == "view") else { let _ = c.reply(403, "text/plain", "", b"", false); return };
@@ -286,7 +296,7 @@ fn share(app: &Arc<App>, mut ws: Ws, me: &Who, word: &OnceLock<String>) {
     let mut child = match crate::os::helper(me.access != "control") { Ok(c) => c, Err(e) => { app.log("helper.bad", json!({ "text": e.to_string() })); return } };
     let (Some(mut input), Some(mut output), Some(said)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else { let _ = child.kill(); return };
     *app.helpers.0.lock().unwrap() += 1;
-    let sock = ws.sock.clone();
+    let (sock, only_looks) = (ws.sock.clone(), me.access != "control");
     // A slow line makes the send wait, and with it the helper, instead of filling this program's memory.
     let pump = crate::small({ let sock = sock.clone(); move || {
         let mut buf = vec![];
@@ -295,7 +305,9 @@ fn share(app: &Arc<App>, mut ws: Ws, me: &Who, word: &OnceLock<String>) {
             let n = u32::from_le_bytes(head) as usize;
             if n == 0 || n > 64 << 20 { break; }
             buf.resize(n, 0);
-            if output.read_exact(&mut buf).is_err() || sock.send(&[&buf]).is_err() { break; }
+            if output.read_exact(&mut buf).is_err() { break; }
+            if only_looks && buf[0] == 6 { continue; } // what was copied is not theirs to know
+            if sock.send(&[&buf]).is_err() { break; }
             if buf.capacity() > 256 << 10 { buf = vec![]; } // a whole screen is rare: its room goes back
         }
         sock.close(1011, "");
@@ -331,7 +343,7 @@ mod tests {
     use super::*;
     #[test]
     fn commands() {
-        for ok in ["n", "s", "a 0 99999", "d 0", "u 2", "w 1 -120", "w 0 5", "kd 57435", "ku 1", "v 21", "p", "z 80 24", "t 7ZWc", "c YQ==", "k Gw=="] { assert!(is_command(ok.as_bytes()), "{ok}"); }
+        for ok in ["n", "s", "a 0 99999", "d 0", "u 2", "w 1 -120", "w 0 5", "kd 57435", "ku 1", "v 21", "p", "q", "z 80 24", "t 7ZWc", "c YQ==", "k Gw=="] { assert!(is_command(ok.as_bytes()), "{ok}"); }
         for no in ["", "x", "n ", "a 1", "a 1 2 3", "a 123456 1", "a -1 1", "d 1", "w 2 1", "w 1 --1", "w 1 ", "kd", "kd x", "v 20", "t ", "t ====", "t a===", "t a b", "n\nkd 1", "z 1000 1", "k "] { assert!(!is_command(no.as_bytes()), "{no}"); }
         assert!(!is_command(format!("t {}", "a".repeat(4001)).as_bytes()));
     }

@@ -130,9 +130,10 @@ impl State {
                     self.pasting.extend(piece.encode_utf16());
                 }
             }
-            "p" => {
+            // Put on the clipboard; "p" also pastes it.
+            "p" | "q" => {
                 let text = crlf(&std::mem::take(&mut self.pasting));
-                if !text.is_empty() && desk.set_clipboard(&text) {
+                if !text.is_empty() && desk.set_clipboard(&text) && name == "p" {
                     for (code, down) in [(0x1d, true), (0x2f, true), (0x2f, false), (0x1d, false)] {
                         self.key(desk, code, down);
                     }

@@ -84,7 +84,7 @@ export function tour({ touch, done }) {
       while (live()) { for (const [f, g] of [[18, far], [far, 18]]) { press(hand, true); press(other, true); await glide(900, [hand, to(f, 1), to(g, 1)], [other, to(f, -1), to(g, -1)]); } press(hand, false); press(other, false); await wait(400); }
     },
     async tools(live) {
-      const list = (touch ? [['fold', 'tour.fold'], ['fn', 'k.fn'], ['put', 'b.pasteHere'], ['more', 'settings']] : [['mfn', 'k.fn'], ['paste', 'b.pasteHere'], ['mwide', 'b.wide'], ['setup', 'settings']]).filter(([id]) => document.getElementById(id)?.offsetWidth);
+      const list = (touch ? [['fold', 'tour.fold'], ['fn', 'k.fn'], ['put', 'b.pasteHere'], ['swap', 'x.title'], ['more', 'settings']] : [['mfn', 'k.fn'], ['paste', 'b.pasteHere'], ['swap', 'x.title'], ['mwide', 'b.wide'], ['setup', 'settings']]).filter(([id]) => document.getElementById(id)?.offsetWidth);
       show(...(touch ? [hand] : []));
       if (!list.length) return end();
       let from = under(list[0][0]);

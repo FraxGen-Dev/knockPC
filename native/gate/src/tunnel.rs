@@ -37,6 +37,8 @@ fn address(line: &str) -> Option<String> {
 /// Returns at once; called with the state locked, so everything happens on another thread.
 pub fn open(app: Arc<App>, at: SocketAddr) -> Tunnel {
     let all = Tunnel::default();
+    #[cfg(feature = "testing")]
+    if let Some(u) = std::env::var("KNOCKPC_TEST_PUBLIC").ok() { crate::small(move || app.state().public = Some(u)); return all; }
     begin(app, at, all.clone(), Duration::ZERO, None);
     all
 }

@@ -195,6 +195,7 @@ impl Sessions {
             Some((key, Session { user: text(&x[1])?, device: text(&x[2])?, from: text(&x[3])?, born: x[4].as_i64()?, seen: x[5].as_i64()?, left: None, active: x[6].as_i64()?, sockets: vec![], pending: None }))
         }).collect();
     }
+    pub fn keys(&self) -> Vec<String> { self.all.iter().map(|(k, _)| k.clone()).collect() }
     pub fn watching(&self) -> usize { self.all.iter().flat_map(|(_, s)| &s.sockets).filter(|w| !w.gone()).count() }
 }
 

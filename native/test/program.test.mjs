@@ -1,11 +1,11 @@
 // The real program, started as a person would, and spoken to from outside. Needs a build with --features testing: KNOCKPC_EXE says where.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { codeAt, hashPassword, newSecret } from '../../server/auth.mjs';
@@ -15,12 +15,18 @@ const WORD = '한글 비밀번호 12', stored = await hashPassword(WORD);
 const person = (user, role = 'root', access = 'control') => ({ user, role, access, made: 1, password: stored, totp: newSecret() });
 const fake = `const o=process.stdout,say=(t,b)=>{const h=Buffer.alloc(5);h.writeUInt32LE(b.length+1);h[4]=t;o.write(Buffer.concat([h,b]))};say(2,Buffer.from('{}'));let s='';process.stdin.on('data',d=>{s+=d;let i;while((i=s.indexOf('\\n'))>=0){say(1,Buffer.from(s.slice(0,i)));s=s.slice(i+1)}}).on('end',()=>{require('fs').appendFileSync(process.env.OUT,'end\\n');process.exit(0)})`;
 
+// Stand-ins: the clipboard is a file, and the sound is two pieces of silence.
+const clip = `const fs=require('fs'),[,,what]=process.argv,d=process.env.CLIP;let s='';process.stdin.on('data',x=>s+=x).on('end',()=>{if(what==='get')process.stdout.write(fs.existsSync(d+'/clip')?fs.readFileSync(d+'/clip'):'n');else if(what==='folder')process.stdout.write(d);else{if(what==='image'&&!s.includes('.png'))process.exit(1);fs.writeFileSync(d+'/put',what+'\\n'+s)}})`;
+const sound = `const m=Buffer.alloc(4+1+6+1920);m.writeUInt32LE(m.length-4);m[4]=7;process.stdout.write(Buffer.concat([Buffer.from([2,0,0,0,8,1]),m,m]));process.stdin.on('end',()=>process.exit(0)).resume()`;
+
 async function start({ users = [person('대표')], env = {}, files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'knock 한글 ')), helper = join(dir, 'fake.cjs');
   writeFileSync(helper, fake);
+  writeFileSync(join(dir, 'clip.cjs'), clip);
+  writeFileSync(join(dir, 'sound.cjs'), sound);
   if (users) writeFileSync(join(dir, 'config.json'), JSON.stringify({ users }));
   for (const [n, t] of Object.entries(files)) writeFileSync(join(dir, n), t);
-  const child = spawn(exe, [], { env: { ...process.env, KNOCKPC_DATA: dir, KNOCKPC_NO_BROWSER: '1', KNOCKPC_TEST_HELPER: `${process.execPath}|${helper}`, OUT: join(dir, 'out.txt'), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(exe, [], { env: { ...process.env, KNOCKPC_DATA: dir, KNOCKPC_NO_BROWSER: '1', KNOCKPC_TEST_HELPER: `${process.execPath}|${helper}`, OUT: join(dir, 'out.txt'), CLIP: dir, KNOCKPC_TEST_CLIP: `${process.execPath}|${join(dir, 'clip.cjs')}`, KNOCKPC_TEST_SOUND: `${process.execPath}|${join(dir, 'sound.cjs')}`, KNOCKPC_TEST_FOLDER: dir, ...env, ...Object.fromEntries(Object.entries(env).filter(([, v]) => v === undefined)) }, stdio: ['ignore', 'pipe', 'pipe'] });
   const gone = new Promise((r) => child.on('exit', r)), url = await new Promise((r) => { let t = ''; child.stdout.on('data', (d) => { t += d; if (/\n/.test(t)) r(t.trim()); }); gone.then(() => r('')); });
   const [own, key] = url.split('/#');
   const act = async (name, body = {}) => (await fetch(`${own}/do/${name}`, { method: 'POST', headers: { origin: own, 'x-key': key }, body: JSON.stringify(body) })).json();
@@ -114,6 +120,91 @@ test('the program', { concurrency: 4 }, async (t) => {
       assert.equal(events.length, 500);
       assert.deepEqual([events[0].e, events.at(-1).e], ['login.ok', 'old']);
       assert.ok(readFileSync(join(p.dir, 'events.jsonl'), 'utf8').length < 10_000);
+    }),
+    go('files come in by pieces, into one folder, never over another, and lie ready to be pasted', { users: [person('root'), person('Kim', 'user'), person('Lee', 'user', 'view')] }, async (p) => {
+      const [root, kim, lee] = await Promise.all(p.users.map((u) => p.login(u))), C = (w) => ({ cookie: w.cookie }), json = async (r) => [r.status, await r.json()];
+      const piece = (id, at, body, who = root, more = {}) => fetch(`${p.gate}/send/${id}/${at}`, { method: 'POST', headers: { origin: p.gate, ...C(who), ...more }, body }).then(json).catch(() => ['cut']);
+      const big = Buffer.alloc(5 << 20, '가나다 ');
+      const [, { id }] = await json(await p.post('/send', { name: '..\\..\\보고서 1.pdf', size: big.length }, C(root)));
+      assert.deepEqual(await piece(id, 0, big.subarray(0, 2 << 20)), [200, { at: 2 << 20 }]);
+      assert.deepEqual(await piece(id, 5, big.subarray(5, 9)), [200, { at: 2 << 20 }], 'says where to go on');
+      assert.deepEqual(await piece(id, 2 << 20, Buffer.alloc(4 << 20)), [200, { at: 2 << 20 }], 'never more than was said');
+      assert.deepEqual(await piece(id, 2 << 20, big.subarray(0, 5), kim).then((r) => r[0]), 404, 'nobody else adds to it');
+      { const u = new URL(p.gate), lost = connect(+u.port, u.hostname, () => lost.write(`POST /send/${id}/${2 << 20} HTTP/1.1\r\nHost: ${u.host}\r\nOrigin: ${p.gate}\r\nCookie: ${root.cookie}\r\nContent-Length: 1000\r\n\r\n${'x'.repeat(0)}`)); lost.on('error', () => {}); await wait(200); } // a phone that lost its line in the middle
+      assert.equal((await piece(id, 2 << 20, big.subarray(0, 5), root, { origin: 'https://evil.example' }))[0], 403);
+      assert.deepEqual(await piece(id, 2 << 20, big.subarray(2 << 20)), [200, { at: big.length }]);
+      const [, empty] = await json(await p.post('/send', { name: '보고서 1.pdf', size: 0 }, C(root)));
+      assert.deepEqual(await json(await p.post('/sent', { ids: [id] }, C(kim))), [400, { error: 'bad' }]);
+      assert.deepEqual(await json(await p.post('/sent', { ids: [id, empty.id] }, C(root))), [200, { ready: true, names: ['보고서 1.pdf', '보고서 1 (2).pdf'] }]);
+      const at = join(p.dir, 'KnockPC');
+      assert.ok(readFileSync(join(at, '보고서 1.pdf')).equals(big));
+      assert.match(readFileSync(join(at, '보고서 1.pdf:Zone.Identifier'), 'utf8'), /ZoneId=3/);
+      assert.equal(readFileSync(join(p.dir, 'put'), 'utf8'), `files\n${join(at, '보고서 1.pdf')}\n${join(at, '보고서 1 (2).pdf')}\n`);
+      assert.deepEqual(readdirSync(at).sort(), ['보고서 1 (2).pdf', '보고서 1.pdf']);
+      const [, pic] = await json(await p.post('/send', { name: 'x.png', size: 3 }, C(kim)));
+      await piece(pic.id, 0, 'abc', kim);
+      assert.equal((await json(await p.post('/sent', { ids: [pic.id], image: true }, C(kim))))[1].ready, true);
+      assert.match(readFileSync(join(p.dir, 'put'), 'utf8'), /^image\n/);
+      for (const path of ['/send', '/sent', '/clip', '/folder', `/send/${id}/0`]) { assert.equal((await p.post(path, { name: 'a', size: 1, ids: [] }, C(lee))).status, 404, `${path}: looks only`); assert.equal((await p.post(path, {})).status, 404, `${path}: a stranger`); }
+      for (const bad of [{ name: 5, size: 1 }, { name: 'a', size: -1 }, { name: 'a' }]) assert.equal((await p.post('/send', bad, C(root))).status, 400);
+      assert.deepEqual(await json(await p.post('/send', { name: 'a', size: 2 ** 52 }, C(root))), [400, { error: 'full' }]);
+      await p.post('/send', { name: 'half.bin', size: 100 }, C(kim));
+      assert.equal(readdirSync(at).filter((f) => f.endsWith('.part')).length, 1);
+      await p.post('/logout', {}, C(kim));
+      for (let i = 0; i < 60 && readdirSync(at).some((f) => f.endsWith('.part')); i++) await wait(250);
+      assert.ok(!readdirSync(at).some((f) => f.endsWith('.part')), 'half a file goes with its sender');
+      assert.deepEqual(p.log().filter((l) => l.e === 'file.in').map((l) => l.text), ['보고서 1.pdf', '보고서 1 (2).pdf', 'x.png']);
+    }),
+    go('what was copied on the PC goes only to who may control it, and only that', { users: [person('root'), person('Kim', 'user'), person('Lee', 'user', 'view')] }, async (p) => {
+      const [root, kim, lee] = await Promise.all(p.users.map((u) => p.login(u))), C = (w) => ({ cookie: w.cookie }), set = (b) => writeFileSync(join(p.dir, 'clip'), b), get = (path, w) => fetch(p.gate + path, { headers: w ? C(w) : {} });
+      assert.deepEqual(await (await p.post('/clip', {}, C(root))).json(), {});
+      set('t한글 <b>\r\n');
+      let r = await p.post('/clip', {}, C(root));
+      assert.deepEqual([r.headers.get('content-type'), await r.text()], ['text/plain; charset=utf-8', '한글 <b>\r\n']);
+      set('i\x89PNG');
+      assert.equal((await p.post('/clip', {}, C(root))).headers.get('content-type'), 'image/png');
+      const big = Buffer.alloc(3 << 20, 'abc '), name = '자료 (최종) "1".bin'.replaceAll('"', "'");
+      writeFileSync(join(p.dir, name), big);
+      set(`f${big.length}\t${join(p.dir, name)}\n-\t${p.dir}\n`);
+      const offer = await (await p.post('/clip', {}, C(root))).json();
+      assert.deepEqual(offer.files.map((f) => [f.name, f.size]), [[name, big.length], [basename(p.dir), null]]);
+      r = await get(`/file/${offer.id}/0`, root);
+      assert.match(r.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''%EC/);
+      assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
+      assert.equal(decodeURIComponent(r.headers.get('content-disposition').split("''")[1]), name);
+      assert.ok(Buffer.from(await r.arrayBuffer()).equals(big));
+      for (const [path, who] of [[`/file/${offer.id}/1`, root], [`/file/${offer.id}/2`, root], [`/file/${offer.id}/-1`, root], [`/file/x/0`, root], [`/file/${offer.id}/0`, kim], [`/file/${offer.id}/0`, lee], [`/file/${offer.id}/0`, null], [`/file/${offer.id}/../0`, root]]) assert.equal((await get(path, who)).status, 404, path);
+      await p.post('/clip', {}, C(root));
+      assert.equal((await get(`/file/${offer.id}/0`, root)).status, 404, 'an older list is over');
+      assert.deepEqual([(await (await get('/me', root)).json()).share, (await (await get('/me', lee)).json()).share], [true, false]);
+    }),
+    ...(process.env.GITHUB_ACTIONS ? [go('the real clipboard, both ways', { env: { KNOCKPC_TEST_HELPER: undefined, KNOCKPC_TEST_CLIP: undefined } }, async (p) => { // only there: nobody's own clipboard is at stake
+      const root = await p.login(p.users[0]), C = { cookie: root.cookie }, w = await p.ws('/view', C), ps = (c) => execFileSync('powershell', ['-NoProfile', '-Sta', '-Command', c]).toString().trim();
+      await wait(1500);
+      ps("Set-Clipboard -Value 'from the PC'");
+      for (let i = 0; i < 40 && !w.got.some((m) => m[0] === 6); i++) await wait(100);
+      assert.equal(w.got.filter((m) => m[0] === 6).at(-1)?.subarray(1).toString(), 'text');
+      assert.equal(await (await p.post('/clip', {}, C)).text(), 'from the PC');
+      w.ws.send(`c ${Buffer.from('to the PC').toString('base64')}`); w.ws.send('q');
+      await wait(700);
+      assert.equal(ps('Get-Clipboard'), 'to the PC');
+      const { id } = await (await p.post('/send', { name: 'a.txt', size: 2 }, C)).json();
+      await fetch(`${p.gate}/send/${id}/0`, { method: 'POST', headers: { origin: p.gate, ...C }, body: 'hi' });
+      assert.equal((await (await p.post('/sent', { ids: [id] }, C)).json()).ready, true);
+      assert.equal(ps('(Get-Clipboard -Format FileDropList).FullName'), join(p.dir, 'KnockPC', 'a.txt'));
+      w.ws.close();
+    })] : []),
+    go('the sound goes to who may control, and ends with the sign-in', { users: [person('root'), person('Lee', 'user', 'view')] }, async (p) => {
+      const [root, lee] = await Promise.all(p.users.map((u) => p.login(u)));
+      assert.equal((await p.ws('/sound', { cookie: lee.cookie })).status, 403);
+      assert.equal((await p.ws('/sound', {})).status, 403);
+      assert.equal((await p.ws('/sound', { cookie: root.cookie, origin: 'https://evil.example' })).status, 403);
+      const s = await p.ws('/sound', { cookie: root.cookie });
+      await wait(600);
+      assert.deepEqual(s.got.map((m) => [m[0], m.length]), [[8, 2], [7, 1927], [7, 1927]]);
+      assert.equal((await p.act('status')).watching, 0, 'listening is not watching');
+      await p.post('/logout', {}, { cookie: root.cookie });
+      assert.equal(await s.closed, 1000);
     }),
     go('what was blocked stays blocked after a restart', { files: { 'blocked.json': JSON.stringify([{ from: '192.0.2.9', device: 'X', t: 1 }]) } }, async (p) => {
       assert.equal((await fetch(p.gate, { headers: { 'cf-connecting-ip': '192.0.2.9' } })).status, 403);

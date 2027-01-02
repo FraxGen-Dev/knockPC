@@ -1,6 +1,6 @@
 //! KnockPC: use your own PC from a phone or another browser, behind your own sign-in. One small program.
 #![cfg_attr(not(feature = "testing"), windows_subsystem = "windows")]
-mod admin; mod auth; mod control; mod gate; mod handover; mod http; mod os; mod rdp; mod store; mod tunnel;
+mod admin; mod auth; mod control; mod gate; mod handover; mod http; mod os; mod rdp; mod share; mod store; mod tunnel;
 use serde_json::{json, Map, Value};
 use std::{collections::HashMap, fs, io::{Read, Write}, net::{TcpListener, TcpStream}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize}, Arc, Condvar, Mutex, MutexGuard}, thread::JoinHandle, time::{Duration, SystemTime}};
 
@@ -27,6 +27,7 @@ impl State {
 }
 pub struct App {
     dir: PathBuf, url: String, lock: Mutex<Option<fs::File>>, leaving: AtomicBool, // its owner page; what makes it the only one; a newer one is taking over
+    share: share::Room,
     s: Mutex<State>, events: store::Events, nobody: Value,
     slow: Mutex<()>, // password stretching takes 64 MB for a moment: one at a time
     waiting: AtomicUsize, open: AtomicUsize, helpers: (Mutex<usize>, Condvar),
@@ -84,7 +85,7 @@ impl App {
             let (due, soon, hours, open) = { let mut s = self.state(); s.sessions.sweep(); let t = now(); (s.closes_at.is_some_and(|c| c <= t), s.close_soon.is_some_and(|c| c <= t), s.hours, s.tunnel.is_some()) };
             if due { self.log("time", json!({ "hours": hours })); }
             if due || soon { self.close_tunnel(); }
-            if n % 10 == 1 { os::awake(open); }
+            if n % 10 == 1 { os::awake(open); share::sweep(self); }
         }
     }
 }
@@ -103,11 +104,15 @@ fn running(dir: &Path) -> Option<String> {
 fn show(url: &str) { if std::env::var_os("KNOCKPC_NO_BROWSER").is_some() { println!("{url}"); } else { os::browse(url); } }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("screen") {
-        #[cfg(windows)]
-        knock_screen::run();
-        std::process::exit(1);
+    let asked: Vec<String> = std::env::args().skip(1).take(2).collect();
+    #[cfg(windows)]
+    match asked.first().map(String::as_str) {
+        Some("screen") => knock_screen::run(),
+        Some("sound") => knock_screen::sound::run(),
+        Some("clip") => std::process::exit(i32::from(!knock_screen::clip::run(asked.get(1).map_or("", |w| w)))),
+        _ => {}
     }
+    if !asked.is_empty() { std::process::exit(1); }
     if let Err(e) = start() {
         let dir = data_dir();
         let _ = fs::write(dir.join("start-error.txt"), format!("{e}\n"));
@@ -156,7 +161,7 @@ fn start() -> Result<(), String> {
         s: Mutex::new(State { users: store::Users::open(dir.join("config.json"))?, prefs: store::Prefs::open(dir.join("prefs.json"), old), sessions: auth::Sessions::new(idle), known: Default::default(), limiter: Default::default(), root_limiter: Default::default(), blocked: store::Blocked::open(dir.join("blocked.json")), steps: HashMap::new(), solo: None, at, public: None, tunnel: None, problem: Value::Null, unreachable: false, hours, closes_at: None, close_soon: None }),
         // Checked for unknown names, so the time taken tells nothing. No password leads to random bytes.
         nobody: json!({ "password": { "salt": auth::hex(&auth::random::<16>()), "hash": auth::hex(&auth::random::<32>()) }, "totp": auth::new_secret() }),
-        events, slow: Mutex::new(()), waiting: AtomicUsize::new(0), open: AtomicUsize::new(0), helpers: (Mutex::new(0), Condvar::new()), dir,
+        share: Default::default(), events, slow: Mutex::new(()), waiting: AtomicUsize::new(0), open: AtomicUsize::new(0), helpers: (Mutex::new(0), Condvar::new()), dir,
     });
     app.say_where().map_err(|_| "running.json cannot be written")?;
     let (a, b) = (app.clone(), app.clone());

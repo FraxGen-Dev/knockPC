@@ -23,7 +23,8 @@ let cursor = { x: 0, y: 0 };
 const withMouse = matchMedia('(hover: hover) and (pointer: fine)').matches; // another PC rather than a phone
 let steering = 0; // until when this phone, not the PC, decides where the cursor is drawn
 let typing = null; // what is being written with the phone's own keyboard
-const say = (line) => { if (/^(kd|d|v|p|c|t) /.test(`${line} `)) typing?.settle(); out(line); };
+const share = { said() {}, key: () => false, copied() {}, stop() {}, pasteHere: null }; // filled below where this PC can do it
+const say = (line) => { share.said(line); if (/^(kd|d|v|p|c|t) /.test(`${line} `)) typing?.settle(); out(line); };
 const out = (line) => { if ((!watching || ['n', 's', 'z'].includes(line[0])) && ws?.readyState === 1) ws.send(line); };
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const stay = createStay(() => post('/active').catch(() => {}));
@@ -144,6 +145,7 @@ function connect() {
     const kind = new Uint8Array(e.data, 0, 1)[0];
     if (kind === 3) { tries = 0; beats = true; return; } // only a sign of life
     if (kind === 4) { const left = new Uint8Array(e.data)[1]; return left ? stay.show(left) : stay.hide(); }
+    if (kind === 6) return share.copied(new TextDecoder().decode(new Uint8Array(e.data, 1)));
     if (kind === 5) { term?.write(new Uint8Array(e.data, 1)); return; }
     if (kind === 2) status(JSON.parse(new TextDecoder().decode(new Uint8Array(e.data, 1))));
     else painting = painting.then(() => picture(e.data)).catch((x) => { console.warn(x); say('n'); });
@@ -232,6 +234,7 @@ async function terminal() {
   layout();
 }
 async function pasteHere() {
+  if (share.pasteHere) return share.pasteHere();
   let text;
   try { text = await navigator.clipboard.readText(); } catch { return note(t('v.pasteBlocked')); }
   paste(text);
@@ -246,6 +249,12 @@ for (const [id, icon, label, run] of [['mfn', 'bolt', 'k.fn', () => toggleFn()],
   b.textContent = t(label);
   b.addEventListener('click', () => { b.blur(); run(); });
   $('menu').append(b);
+}
+if (me.share) {
+  const { createShare } = await import('/share');
+  Object.assign(share, createShare({ say, post, paste, send64, press, note, withMouse }));
+  $('swap').hidden = false;
+  if (withMouse) $('paste').after($('swap'));
 }
 if (!withMouse && !watching) $('combo').prepend($('menu')); // there it only holds what a terminal adds
 $('wide').hidden = $('mwide').hidden = !document.documentElement.requestFullscreen;
@@ -427,7 +436,8 @@ const SCAN = { Escape: 1, Minus: 12, Equal: 13, Backspace: 14, Tab: 15, BracketL
 for (let i = 1; i <= 10; i++) SCAN[`F${i}`] = 58 + i;
 window.addEventListener('keydown', (e) => {
   const code = SCAN[e.code];
-  if (!code || !inside || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || $('tour') || term) return;
+  if (!code || !inside || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) || !$('stop').hidden || !$('prefs').hidden || !$('share').hidden || $('tour') || term) return;
+  if (share.key(e)) return; // what was copied here comes along
   e.preventDefault();
   down.add(code);
   say(`kd ${code}`);
@@ -641,7 +651,7 @@ upright.addEventListener('change', () => {
 });
 for (const id of ['name', 'words']) for (const t of ['focus', 'blur']) $(id).addEventListener(t, () => setTimeout(layout, 60));
 // The page itself never zooms, scrolls or bounces; only the button lists scroll. Safari needs each of these.
-document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #term, input, textarea')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.target.closest('#menu, #list, #letters, #prefs, #share, #term, input, textarea')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { for (const b of [...held]) button(b, false); return keyboard.reset(); } // nothing stays pressed on the PC
@@ -657,6 +667,7 @@ function lobby() {
   keepInside(false);
   asleep = false;
   closeTour?.();
+  share.stop();
   for (const b of [...held]) button(b, false);
   release();
   const old = ws;

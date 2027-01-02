@@ -17,6 +17,30 @@ pub fn helper(watching: bool) -> io::Result<Child> {
     quiet(Command::new(std::env::current_exe()?).arg("screen")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
 }
 
+/// A short errand on the clipboard, or nothing when it failed. See clip.rs.
+pub fn clip(what: &str, given: &str) -> Option<Vec<u8>> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut c = part("KNOCKPC_TEST_CLIP", "clip").ok()?.arg(what).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    std::io::Write::write_all(&mut c.stdin.take()?, given.as_bytes()).ok()?;
+    c.wait_with_output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+}
+pub fn sound() -> io::Result<Child> { part("KNOCKPC_TEST_SOUND", "sound")?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() }
+/// This program in another role; the tests put a stand-in there.
+fn part(_test: &str, role: &str) -> io::Result<Command> {
+    #[cfg(feature = "testing")]
+    if let Ok(line) = std::env::var(_test) { let mut p = line.split('|'); let mut c = Command::new(p.next().unwrap_or("")); c.args(p); return Ok(c); }
+    let mut c = Command::new(std::env::current_exe()?);
+    quiet(&mut c).arg(role);
+    Ok(c)
+}
+/// Where this person's downloads go.
+pub fn downloads() -> Option<PathBuf> {
+    #[cfg(feature = "testing")]
+    if let Some(d) = std::env::var_os("KNOCKPC_TEST_FOLDER") { return Some(d.into()); }
+    String::from_utf8(clip("folder", "")?).ok().map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
 /// cloudflared as a child that cannot outlive us for long: it is told to stop, and its output pipe closes.
 pub fn cloudflared() -> Option<PathBuf> {
     // Looked up in PATH here, because Windows would also accept one lying in the current folder.
@@ -39,6 +63,17 @@ mod here {
     use windows_sys::Win32::{Foundation::{FILETIME, SYSTEMTIME}, System::{Power::*, Services::*, Time::*}};
     pub const NAME: &str = "windows";
     pub const REMOTE_DESKTOP: bool = true;
+    pub const SHARES: bool = true; // copies, files and sound
+    /// Windows then warns before running it, as with anything downloaded.
+    pub fn from_outside(path: &Path) { let mut p = path.as_os_str().to_owned(); p.push(":Zone.Identifier"); let _ = std::fs::write(p, "[ZoneTransfer]\r\nZoneId=3\r\n"); }
+    pub fn open_folder(path: &Path) { let _ = Command::new(format!("{}\\explorer.exe", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()))).arg(path).spawn(); }
+    /// Free bytes where this folder is.
+    pub fn room(path: &Path) -> Option<u64> {
+        let wide: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(path.as_os_str()).chain([0]).collect();
+        let mut n = 0;
+        // Safety: a path that ends with zero, and one number to fill.
+        (unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) } != 0).then_some(n)
+    }
     fn tool(name: &str) -> String { format!("{}\\System32\\{name}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())) }
     pub fn user() -> String { std::env::var("USERNAME").unwrap_or_default() }
     pub fn places() -> Vec<PathBuf> { ["C:/Program Files (x86)/cloudflared/cloudflared.exe", "C:/Program Files/cloudflared/cloudflared.exe"].iter().map(PathBuf::from).chain(std::env::var("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft/WinGet/Links/cloudflared.exe"))).collect() }
@@ -148,6 +183,10 @@ mod here {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     pub const NAME: &str = if cfg!(target_os = "macos") { "mac" } else { "linux" };
     pub const REMOTE_DESKTOP: bool = false;
+    pub const SHARES: bool = false;
+    pub fn from_outside(_: &Path) {}
+    pub fn open_folder(_: &Path) {}
+    pub fn room(_: &Path) -> Option<u64> { None }
     pub fn user() -> String { std::env::var("USER").unwrap_or_default() }
     pub fn places() -> Vec<PathBuf> { ["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared", "/usr/bin/cloudflared"].iter().map(PathBuf::from).collect() }
     pub fn browse(url: &str) { println!("KnockPC owner page: {url}"); }

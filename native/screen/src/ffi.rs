@@ -123,7 +123,23 @@ extern "system" {
     pub fn EmptyClipboard() -> i32;
     pub fn SetClipboardData(format: u32, data: Handle) -> Handle;
     pub fn CloseClipboard() -> i32;
+    pub fn GetClipboardData(format: u32) -> Handle;
+    pub fn GetClipboardSequenceNumber() -> u32;
+    pub fn IsClipboardFormatAvailable(format: u32) -> i32;
+    pub fn RegisterClipboardFormatW(name: *const u16) -> u32;
 }
+
+#[cfg(test)]
+#[link(name = "user32")]
+extern "system" {
+    pub fn CreateWindowStationW(name: *const u16, flags: u32, access: u32, security: *const c_void) -> Handle;
+    pub fn SetProcessWindowStation(station: Handle) -> i32;
+    pub fn CreateDesktopW(name: *const u16, device: *const u16, mode: *const c_void, flags: u32, access: u32, security: *const c_void) -> Handle;
+    pub fn SetThreadDesktop(desktop: Handle) -> i32;
+}
+
+#[repr(C)]
+pub struct GUID(pub u32, pub u16, pub u16, pub [u8; 8]);
 
 #[link(name = "imm32")]
 extern "system" {
@@ -139,6 +155,7 @@ extern "system" {
     pub fn DeleteObject(object: Handle) -> i32;
     pub fn BitBlt(to: Handle, x: i32, y: i32, w: i32, h: i32, from: Handle, sx: i32, sy: i32, op: u32) -> i32;
     pub fn GdiFlush() -> i32;
+    pub fn GetDIBits(dc: Handle, bitmap: Handle, from: u32, lines: u32, bits: *mut u8, info: *mut u8, usage: u32) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -149,6 +166,9 @@ extern "system" {
     pub fn GlobalLock(mem: Handle) -> *mut u8;
     pub fn GlobalUnlock(mem: Handle) -> i32;
     pub fn GlobalFree(mem: Handle) -> Handle;
+    pub fn GlobalSize(mem: Handle) -> usize;
+    pub fn LoadLibraryExW(name: *const u16, file: Handle, flags: u32) -> Handle;
+    pub fn GetProcAddress(lib: Handle, name: *const u8) -> Handle;
 }
 
 pub fn wide(s: &str) -> Vec<u16> {

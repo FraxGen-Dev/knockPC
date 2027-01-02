@@ -15,14 +15,15 @@ KnockPC lets a person see and control **their own PC** from a phone's browser, a
 | Password (scrypt) and authenticator code are both needed; a code works once, and a used one is only told apart when the password is right; 5 wrong tries lock sign-in for 10 minutes, then longer. Root is counted apart and waits 5 minutes each time, so nobody can keep it out for hours; the price is that the differing wait can reveal which name is root | `native/gate/src/auth.rs`, `login` in `gate.rs` |
 | Signed out after 15 minutes without use | `tick` in `gate.rs` |
 | Windows: the account file is locked with DPAPI, so a copy is useless on another PC or Windows account | `vault` in `native/gate/src/os.rs`, `Users` in `store.rs` |
+| Copied text, pictures, files and sound pass only to and from people with control, never to someone who only watches. What is copied on the PC leaves it only when such a person's page asks. Received files go to `Downloads\KnockPC`, never over another file, are marked as coming from the internet and are never opened. What password managers mark as private is not announced | `native/gate/src/share.rs`, `native/screen/src/clip.rs`, `sound.rs`; the tests about files, the clipboard and sound in `native/test/program.test.mjs` |
 | No telemetry, no update check, no account with us | see the network list below |
 | Does not start with the system, needs no administrator rights, writes no registry entries | no such code; search for it |
 
 What it connects to on Windows: `api.trycloudflare.com:443` (asks for an address), `region1` and `region2.v2.argotunnel.com:7844` (the tunnel), and, only when a locked PC is opened with the Windows password, this PC's own Remote Desktop at `127.0.0.1:3389`.
 
-Other programs it starts on Windows: itself as `KnockPC.exe screen` (one for each viewer: reads the screen, sends mouse and keys), `icacls` and `whoami` (close its folder to other accounts), `rundll32 url.dll` (opens its page in the browser).
+Other programs it starts on Windows: itself as `KnockPC.exe screen` (one for each viewer: reads the screen, sends mouse and keys), `KnockPC.exe clip` (reads or fills the clipboard, then ends) and `KnockPC.exe sound` (only while someone listens: what the PC plays, not the microphone), `explorer` (opens the folder of received files when asked), `icacls` and `whoami` (close its folder to other accounts), `rundll32 url.dll` (opens its page in the browser).
 
-What it writes: the `data` folder beside the program, the permissions of its own folder and, on a Mac or Linux, the one key file named below.
+What it writes: the `data` folder beside the program, files people send in `Downloads\KnockPC`, the permissions of its own folder and, on a Mac or Linux, the one key file named below.
 
 ### Worth telling the person
 

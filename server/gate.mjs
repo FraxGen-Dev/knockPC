@@ -71,7 +71,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
   const privateFiles = new Map([
     ['/view-script', [JS, 'web/view.js']],
     ['/desk-script', [JS, 'web/desk.js']],
-    ['/keyboard', [JS, 'web/keyboard.js']],
+    ['/share', [JS, 'web/share.js']], ['/keyboard', [JS, 'web/keyboard.js']],
     ['/idle', [JS, 'web/idle.js']],
     ['/tour', [JS, 'web/tour.js']],
     ['/terminal', [JS, 'web/terminal.js']],

@@ -1,13 +1,14 @@
 //! The loop that watches the screen and sends it, and the thread that reads commands.
 use crate::capture::{self, Blit};
 use crate::cells::{strips, Cells, Rect, View};
+use crate::clip;
 use crate::ffi::*;
 use crate::input::{Desk, State};
 use crate::jpeg::Jpeg;
 use std::io::{BufRead, Write};
 use std::mem::ManuallyDrop;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::ptr::{null, null_mut};
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -60,7 +61,7 @@ impl Desk for Windows {
         unsafe { SendInput(list.len() as u32, list.as_ptr(), size_of::<INPUT>() as i32) }
     }
     fn set_clipboard(&mut self, text: &[u16]) -> bool {
-        set_clipboard(text)
+        crate::clip::put_text(text)
     }
     fn monitors(&mut self) -> Vec<RECT> {
         capture::monitors()
@@ -68,44 +69,6 @@ impl Desk for Windows {
     fn virtual_screen(&mut self) -> (i32, i32, i32, i32) {
         // Safety: no arguments beyond the index.
         unsafe { (GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79)) }
-    }
-}
-
-fn set_clipboard(text: &[u16]) -> bool {
-    // Safety: the block is sized for the text and its terminator; the clipboard owns it once set.
-    unsafe {
-        // A clipboard opened with no window refuses data, so a window that only receives messages owns it.
-        let class = wide("STATIC");
-        let owner = CreateWindowExW(0, class.as_ptr(), null(), 0, 0, 0, 0, 0, -3, null_mut(), null_mut(), null_mut());
-        if owner.is_null() {
-            return false;
-        }
-        let mut done = false;
-        for attempt in 0..6 {
-            if OpenClipboard(owner) != 0 {
-                EmptyClipboard();
-                let block = GlobalAlloc(2, (text.len() + 1) * 2); // movable
-                if !block.is_null() {
-                    let to = GlobalLock(block) as *mut u16;
-                    if !to.is_null() {
-                        std::ptr::copy_nonoverlapping(text.as_ptr(), to, text.len());
-                        *to.add(text.len()) = 0;
-                        GlobalUnlock(block);
-                        done = !SetClipboardData(13, block).is_null(); // Unicode text
-                    }
-                    if !done {
-                        GlobalFree(block);
-                    }
-                }
-                CloseClipboard();
-                break;
-            }
-            if attempt < 5 {
-                std::thread::sleep(Duration::from_millis(60));
-            }
-        }
-        DestroyWindow(owner);
-        done
     }
 }
 
@@ -379,6 +342,7 @@ fn show(shared: &Shared) -> ! {
     let mut blit: Option<Blit> = None;
     let mut battery = power();
     let mut langs = languages();
+    let mut copied = clip::sequence();
 
     loop {
         let start = now();
@@ -424,6 +388,16 @@ fn show(shared: &Shared) -> ! {
                 quit(shared, 0); // the other side has gone
             }
             said = status;
+        }
+        if clip::sequence() != copied {
+            copied = clip::sequence();
+            let kind = clip::kind();
+            let mut m = ((kind.len() + 1) as u32).to_le_bytes().to_vec();
+            m.push(6);
+            m.extend_from_slice(kind.as_bytes());
+            if !kind.is_empty() && output.write_all(&m).is_err() {
+                quit(shared, 0);
+            }
         }
         if !usable {
             shared.state().full = true;

@@ -12,6 +12,7 @@
 - **One file on Windows.** Download it and double-click. No setup and nothing else to install.
 - **Locked twice:** your own password, and the 6-digit code from an authenticator app. A leaked password alone lets nobody in.
 - **A new address every time you turn it on.** An old one that leaks is useless.
+- **Copy here, paste there.** Text, pictures and files go both ways, and you can hear the PC's sound. (Windows PCs)
 - **Several people or devices at once.**
 - **Five languages:** 한국어, English, 日本語, 中文, Русский. Each person chooses their own language and keyboard.
 
@@ -105,10 +106,15 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | See it bigger | Spread two fingers |
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest. Under **More (···)** you can switch to your phone's own keyboard |
 | Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
+| Send photos or files to the PC | Press **Share (the two arrows)**. They land in **Downloads > KnockPC**, ready to be pasted |
+| Take what you copied on the PC | Press **Copy** or **Get** when it appears, or open **Share** |
+| Hear the PC | Turn it on under **Share** |
 | Change language, keyboard or mouse speed | Press **More (···)** |
 | Stop looking at the PC | Press **More (···)**, then **Leave** |
 
 Touching the picture never clicks by accident.
+
+**From another PC,** Ctrl+C and Ctrl+V reach across as if both were one PC, and you can drop files onto the picture. Whole folders cannot be sent. **Share** works when the PC you use runs Windows.
 
 ## Letting other people in
 
@@ -123,6 +129,7 @@ Open **Manage users**. There you can add a person, choose **View only** or **Vie
 - If you do nothing for 15 minutes you are signed out. You are told one minute before.
 - Your account is stored only on your PC. Nothing about your use is collected or sent.
 - Everything is encrypted on the way and travels through the free tunnel of [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/), a large internet company.
+- Only people with **View and control** can copy, move files or hear the sound. Files you send are never opened by KnockPC, and the history shows which ones went where.
 - Use it only on PCs that are yours. For a work PC, ask first.
 - The account file is locked. Someone who takes the whole KnockPC folder cannot open it.
 - A Windows PC does not show its own screen to itself. Opened there, you can only manage people.
