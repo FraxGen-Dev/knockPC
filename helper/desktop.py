@@ -184,6 +184,8 @@ class Source:
     """A desktop that cannot be seen. The real ones override what they can."""
     why = 'no-screen'
     screens = 0
+    areas = ()  # each monitor: left, top, width, height
+    index = 0  # the one shown
 
     def start(self, changed):
         """changed() may be called when a new picture or state is there."""
@@ -205,6 +207,11 @@ class Source:
         return 'us'
 
     def next_screen(self):
+        """What the helper calls for "s"; "s 2" goes to pick()."""
+        if self.areas:
+            self.pick((self.index + 1) % len(self.areas))
+
+    def pick(self, index):
         pass
 
     def move(self, x, y):
@@ -386,12 +393,23 @@ class X11Source(Source):
                 r.XRRFreeMonitors(list_)
         except (OSError, AttributeError):
             pass
+        before = self.areas[self.index] if self.areas else None
         self.areas = [m[1:] for m in sorted(found)] or [
             (0, 0, self.x.XDisplayWidth(self.dpy, self.screen), self.x.XDisplayHeight(self.dpy, self.screen))]
         self.screens = len(self.areas)
+        if before in self.areas:  # what is looked at stays, whatever comes or goes before it
+            self.index = self.areas.index(before)
+        elif before:
+            self.index %= len(self.areas)
+            self.dirty = True
+        else:  # at the start the one with the pointer: that is where someone was working
+            self.index = 0
+            x, y = self.cursor()
+            x, y = x + self.areas[0][0], y + self.areas[0][1]
+            self.index = next((i for i, (l, t, w, h) in enumerate(self.areas) if l <= x < l + w and t <= y < t + h), 0)
 
     def area(self):
-        return self.areas[self.index % len(self.areas)]
+        return self.areas[self.index]
 
     def tick(self):
         self.pump()
@@ -486,9 +504,10 @@ class X11Source(Source):
         made = ''.join(chr(self.x.XkbKeycodeToKeysym(self.dpy, code + 8, group, 0) & 0xffff) for code in (16, 21, 26, 39, 44))
         return {'qy[;z': 'us', 'qy@;z': 'jis'}.get(made.lower(), 'other')
 
-    def next_screen(self):
-        self.index += 1
-        self.dirty = True
+    def pick(self, index):
+        if 0 <= index < len(self.areas):
+            self.index = index
+            self.dirty = True
 
     def move(self, x, y):
         left, top, width, height = self.area()
@@ -720,6 +739,7 @@ class PortalSource(Source):
         self.clipboard = False
         self.position = None
         self.screens = 0
+        self.areas = ()
 
     def start(self, changed):
         self.changed = changed
@@ -829,6 +849,8 @@ class PortalSource(Source):
             warn('the PC allowed looking but not both keyboard and pointer')
         self.streams = sorted(started['streams'], key=lambda s: s[1].get('position', (0, 0)))
         self.screens = len(self.streams)
+        self.index %= self.screens
+        self._places()
         self.clipboard = bool(started.get('clipboard_enabled'))
         self._open_stream()
         self.ready = True
@@ -846,7 +868,7 @@ class PortalSource(Source):
             PORTAL, PORTAL_PATH, SC, 'OpenPipeWireRemote', GLib.Variant('(oa{sv})', (self.session, {})),
             None, 0, 5000, None, None)
         self.fd = fds.get(answer.unpack()[0])
-        self.stream = self.make_stream(self.fd, self.streams[self.index % len(self.streams)][0], self.changed)
+        self.stream = self.make_stream(self.fd, self.streams[self.index][0], self.changed)
 
     def _close_stream(self):
         if self.stream:
@@ -948,14 +970,22 @@ class PortalSource(Source):
 
     # -- input
 
+    def _places(self):
+        props = [p for _, p in self.streams]
+        self.areas = [(*p['position'], *p['size']) for p in props] if all('position' in p and 'size' in p for p in props) else ()
+
     def next_screen(self):
-        if self.ready and len(self.streams) > 1:
-            self.index += 1
+        if self.ready:
+            self.pick((self.index + 1) % len(self.streams))
+
+    def pick(self, index):
+        if self.ready and index != self.index and 0 <= index < len(self.streams):
+            self.index = index
             self._open_stream()
 
     def _logical(self):
         """The shown monitor in the portal's pointer units."""
-        node, props = self.streams[self.index % len(self.streams)]
+        node, props = self.streams[self.index]
         size = props.get('size') or (self.last[1:] if self.last else (1, 1))
         return node, size
 
@@ -1139,7 +1169,10 @@ class Helper:
             return
         self.input_at = time.monotonic()
         if name == 's':
-            self.source.next_screen()
+            if len(part) > 1:
+                self.source.pick(int(part[1]))
+            else:
+                self.source.next_screen()
             self.full = True
         elif name == 'a':
             self.source.move(int(part[1]), int(part[2]))
@@ -1274,6 +1307,8 @@ class Helper:
         self.keys = source.layout()
         status = {'kind': 'screen', 'keys': self.keys, 'usable': usable, 'plugged': self.plugged,
                   'battery': self.battery, 'hangul': False, 'screens': source.screens}
+        if source.areas:
+            status.update(areas=[list(a) for a in source.areas], shown=source.index, all=False)
         if not usable:
             status['why'] = why
         if status != self.said:

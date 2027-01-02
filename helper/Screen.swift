@@ -101,6 +101,12 @@ func captureSize(points: CGSize, scale: Double) -> (Int, Int) {
     return (max(1, Int(w.rounded())), max(1, Int(h.rounded())))
 }
 
+/// The monitors for the page: each one's place in points, then the size of its picture. All in one picture is not for the Mac.
+func placesText(_ all: [(CGRect, (Int, Int))], shown: Int) -> String {
+    let each = all.map { "[\(Int($0.0.minX)),\(Int($0.0.minY)),\(Int($0.0.width)),\(Int($0.0.height)),\($0.1.0),\($0.1.1)]" }
+    return ",\"areas\":[\(each.joined(separator: ","))],\"shown\":\(shown),\"all\":false"
+}
+
 /// A pixel of the shown picture -> a point on the desktop.
 func desktopPoint(_ x: Int, _ y: Int, area: CGRect, width: Int, height: Int) -> CGPoint {
     let px = Double(max(0, min(width - 1, x))), py = Double(max(0, min(height - 1, y)))
@@ -531,7 +537,8 @@ func displays() -> [CGDirectDisplayID] {
 final class Desk {
     let frames = Frames()
     let input = Input()
-    private var screenIndex = 0
+    private var chosen: CGDirectDisplayID?
+    private var places = "" // every monitor, and which one the next pictures show
     private var said = ""
     private var stream: SCStream?
     private var starting = false
@@ -552,11 +559,10 @@ final class Desk {
         else if !CGPreflightScreenCaptureAccess() || !AXIsProcessTrusted() { why = "permission" }
         else if refused { why = "no-screen" }
         if why.isEmpty {
-            let id = ids[screenIndex % ids.count]
+            let index = current(ids), id = ids[index]
+            chosen = id
             let bounds = CGDisplayBounds(id)
-            let mode = CGDisplayCopyDisplayMode(id)
-            let scale = mode.map { Double($0.pixelWidth) / Double(max(1, $0.width)) } ?? 1
-            let size = captureSize(points: bounds.size, scale: scale)
+            let size = sizeOf(id)
             let now = "\(id) \(bounds) \(size)"
             if now != shown && !starting {
                 stop()
@@ -564,7 +570,9 @@ final class Desk {
                 area = bounds
                 picture = size
                 nextTry = 0
+                showing = id
             }
+            places = placesText(ids.map { (CGDisplayBounds($0), sizeOf($0)) }, shown: ids.firstIndex(of: showing) ?? index)
             if stream == nil && !starting && ProcessInfo.processInfo.systemUptime >= nextTry { start(id, size) }
         } else {
             if usable { input.releaseAll() }
@@ -575,9 +583,33 @@ final class Desk {
         report(why, screens: ids.count)
     }
 
+    private var showing: CGDirectDisplayID = 0
+
+    private func sizeOf(_ id: CGDirectDisplayID) -> (Int, Int) {
+        let scale = CGDisplayCopyDisplayMode(id).map { Double($0.pixelWidth) / Double(max(1, $0.width)) } ?? 1
+        return captureSize(points: CGDisplayBounds(id).size, scale: scale)
+    }
+
+    /// The monitor picked; at the start, or when it was unplugged, the one with the pointer: that is where someone was working.
+    private func current(_ ids: [CGDirectDisplayID]) -> Int {
+        if let c = chosen, let i = ids.firstIndex(of: c) { return i }
+        guard let at = CGEvent(source: nil)?.location else { return 0 }
+        return ids.firstIndex { CGDisplayBounds($0).contains(at) } ?? 0
+    }
+
+    /// "s": the next monitor, "s 2": the third.
+    private func pick(_ wanted: Int?) {
+        let ids = displays()
+        if ids.isEmpty { return }
+        let i = wanted ?? (current(ids) + 1) % ids.count
+        if !ids.indices.contains(i) { return }
+        chosen = ids[i]
+        tick()
+    }
+
     private func report(_ why: String, screens: Int) {
         let p = power()
-        let status = "{\"kind\":\"screen\",\"keys\":\"\(currentKeys())\",\"usable\":\(why.isEmpty),\(why.isEmpty ? "" : "\"why\":\"\(why)\",")\"plugged\":\(p.plugged),\"battery\":\(p.battery),\"hangul\":\(currentMethod().on),\"screens\":\(screens)}"
+        let status = "{\"kind\":\"screen\",\"keys\":\"\(currentKeys())\",\"usable\":\(why.isEmpty),\(why.isEmpty ? "" : "\"why\":\"\(why)\",")\"plugged\":\(p.plugged),\"battery\":\(p.battery),\"hangul\":\(currentMethod().on),\"screens\":\(screens)\(places)}"
         let ok = why.isEmpty, a = area, size = picture
         frames.queue.async {
             self.frames.usable = ok
@@ -655,7 +687,7 @@ final class Desk {
         // Nothing is typed into a locked or unreadable desktop; letting go is always allowed.
         if !fake && !usable && !["s", "u", "ku"].contains(name) { return }
         switch name {
-        case "s": screenIndex += 1; tick()
+        case "s": if !fake { pick(c.count > 1 ? a ?? -1 : nil) }
         case "a": if let x = a, let y = b { input.move(to: fake ? CGPoint(x: x, y: y) : desktopPoint(x, y, area: area, width: picture.0, height: picture.1)) }
         case "d": if let a = a { input.button(a, true) }
         case "u": if let a = a { input.button(a, false) }
@@ -746,6 +778,9 @@ func selftest() -> Int32 {
     check(textPieces(long).map { $0.count } == [19, 3, 1, 1], "text pieces")
     check(captureSize(points: CGSize(width: 1512, height: 982), scale: 2) == (2560, 1663), "capture size")
     check(desktopPoint(2559, 0, area: CGRect(x: -1280, y: 0, width: 1280, height: 800), width: 2560, height: 1600).x == -0.5, "pointer")
+
+    check(placesText([(CGRect(x: 0, y: 0, width: 1512, height: 982), (2560, 1663)), (CGRect(x: -1920, y: -98, width: 1920, height: 1080), (1920, 1080))], shown: 1)
+        == ",\"areas\":[[0,0,1512,982,2560,1663],[-1920,-98,1920,1080,1920,1080]],\"shown\":1,\"all\":false", "places")
 
     let w = 300, h = 200
     var now = [UInt8](repeating: 7, count: w * h * 4)

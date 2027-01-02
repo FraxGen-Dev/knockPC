@@ -247,6 +247,8 @@ def fake_portal():
             token = restored or str(uuid.uuid4())
             tokens.add(token)
             streams = [(42, {'size': V('(ii)', (320, 192)), 'position': V('(ii)', (0, 0))})]
+            if os.environ.get('FAKE_MONITORS'):
+                streams.append((43, {'size': V('(ii)', (640, 400)), 'position': V('(ii)', (320, 0))}))
             return invocation.return_value(respond(sender, options, {
                 'devices': V('u', 3), 'streams': V('a(ua{sv})', streams), 'restore_token': V('s', token),
                 'clipboard_enabled': V('b', True)}, after=after))
@@ -589,6 +591,18 @@ class Portal(unittest.TestCase):
         self.assertEqual(self.entries('select')[-1], [2, token])
         self.assertEqual(len(self.entries('dialog')), 1, 'asked only once')
 
+    def test_two_monitors(self):
+        self.portal(FAKE_MONITORS='2')
+        child = self.helper()
+        status = self.usable(child)
+        self.assertEqual((status['areas'], status['shown'], status['all']), ([[0, 0, 320, 192], [320, 0, 640, 400]], 0, False))
+        child.say('s 5', 's 1')
+        child.status(lambda s: s['shown'] == 1)
+        self.assertEqual([e[0] for e in self.entries('stream')][-1], 43)
+        child.say('s')
+        child.status(lambda s: s['shown'] == 0)
+        self.assertEqual(child.end()[0], 0)
+
     def test_viewers_take_turns(self):
         self.portal(FAKE_DIALOG_MS='1000')
         viewers = [self.helper() for _ in range(3)]
@@ -677,6 +691,34 @@ class X11(unittest.TestCase):
         kind, form, n, left, data = C.c_ulong(), C.c_int(), C.c_ulong(), C.c_ulong(), C.c_void_p()
         x.XGetWindowProperty(s.dpy, asker, place, 0, 1000, 0, 0, C.byref(kind), C.byref(form), C.byref(n), C.byref(left), C.byref(data))
         self.assertEqual(C.string_at(data, n.value).decode(), '한글 text')
+
+    @unittest.skipUnless(os.environ.get('KNOCKPC_X11_TEST'), 'changes the monitors: set KNOCKPC_X11_TEST=1')
+    def test_several_monitors(self):
+        def monitor(*args):
+            subprocess.run(['xrandr', *args], check=True, timeout=5)
+        output = subprocess.run(['xrandr'], capture_output=True, text=True, timeout=5).stdout.split('\n')[1].split()[0]
+        self.source.index = 0
+        self.source.move(2000, 300)
+        monitor('--setmonitor', 'left', '1920/500x1080/280+0+0', output)
+        self.addCleanup(subprocess.run, ['xrandr', '--delmonitor', 'left'])
+        monitor('--setmonitor', 'right', '1280/300x720/200+1920+200', 'none')
+        s = desktop.X11Source(selection=b'KNOCKPC_TEST2')
+        self.addCleanup(s.close)
+        self.assertEqual(sorted(s.areas), [(0, 0, 1920, 1080), (1920, 200, 1280, 720)])
+        right = s.areas.index((1920, 200, 1280, 720))
+        self.assertEqual((s.index, s.cursor()), (right, (80, 100)), 'begins where the pointer is')
+        self.assertEqual(s.grab(True)[2:4], (1280, 720))
+        s.pick(7)
+        self.assertEqual(s.index, right)
+        s.next_screen()
+        self.assertEqual(s.area(), (0, 0, 1920, 1080))
+        s.pick(right)
+        s.move(5, 6)
+        s.x.XSync(s.dpy, 0)
+        self.assertEqual(s.cursor(), (5, 6))
+        monitor('--delmonitor', 'right')
+        s._monitors()
+        self.assertEqual((s.index, len(s.areas)), (0, 1), 'unplugged')
 
     @unittest.skipUnless(os.environ.get('KNOCKPC_X11_TEST'), 'presses keys: set KNOCKPC_X11_TEST=1')
     def test_keys_and_text(self):

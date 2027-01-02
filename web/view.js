@@ -83,13 +83,16 @@ function point(p) {
 // --- more than one monitor ---
 const ALL = 99; // all of them in one picture
 let areas = [], shownAt = 0, want = null, met = false; // want: asked for and not here yet; until it is, nothing else is painted
-const size = () => { const a = areas[want ?? shownAt]; return a ? { w: a[2], h: a[3] } : { w: canvas.width, h: canvas.height }; };
+let together = true, along = false; // along: the pointer was taken to another monitor and its first picture is not here yet
+const inPicture = (a) => ({ w: a[4] ?? a[2], h: a[5] ?? a[3] }); // a Mac's picture is finer than its own measure
+const size = () => { const a = areas[want ?? shownAt]; return a && (want !== null || !started) ? inPicture(a) : { w: canvas.width, h: canvas.height }; };
 const lastSeen = { get() { try { return localStorage.getItem('monitor'); } catch { return null; } }, set(v) { try { localStorage.setItem('monitor', v); } catch { /* private mode */ } } };
 function look2(i, at) {
   if (i === (want ?? shownAt)) return;
   want = i;
   say(`s ${i}`);
   lastSeen.set(i === ALL ? 'all' : areas[i].join());
+  along = !!at;
   if (at) { cursor = at; point(at); }
   monitors();
 }
@@ -102,7 +105,7 @@ function monitors() {
   const fits = (w, h) => w * h <= 16_000_000 && w < 16_384; // more than an iPhone can show at once
   const l = Math.min(...areas.map((a) => a[0])), top = Math.min(...areas.map((a) => a[1])), w = Math.max(...areas.map((a) => a[0] + a[2])) - l, h = Math.max(...areas.map((a) => a[1] + a[3])) - top;
   const chips = order.map(({ a, i }, n) => [i, `${n + 1}`, t('v.monitor', { n: n + 1 }), a[2] / a[3]]);
-  if (fits(w, h)) chips.push([ALL, '', t('v.monitors'), 0]);
+  if (together && fits(w, h)) chips.push([ALL, '', t('v.monitors'), 0]);
   box.replaceChildren(...chips.map(([i, text, name, ratio]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', title: name }), face = Object.assign(document.createElement('i'), { textContent: text });
     b.setAttribute('aria-label', name);
@@ -110,7 +113,7 @@ function monitors() {
     if (i === ALL) face.dataset.icon = 'screens'; else if (ratio < 1) face.className = 'tall';
     b.append(face);
     // On a phone the pointer comes along, or there would be nothing to slide.
-    b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); look2(i, withMouse || watching || i === ALL ? null : { x: areas[i][2] / 2, y: areas[i][3] / 2 }); });
+    b.addEventListener('click', () => { b.blur(); navigator.vibrate?.(8); look2(i, withMouse || watching || i === ALL ? null : { x: inPicture(areas[i]).w / 2, y: inPicture(areas[i]).h / 2 }); });
     return b;
   }));
 }
@@ -118,6 +121,7 @@ function monitors() {
 function placed(s) {
   const before = `${areas}|${shownAt}|${want}`;
   areas = s.areas ?? [];
+  together = s.all !== false;
   if (s.shown !== undefined && s.shown !== shownAt) { shownAt = s.shown; started = false; }
   if (want === shownAt || (want !== ALL && !areas[want])) want = null;
   if (!met && areas.length) { // a new connection begins where this device last looked
@@ -136,12 +140,13 @@ function cross(x, y, far) {
   pushed += far;
   if (pushed < 24 || want !== null) return false; // a little further than needed to reach what is at the edge
   const inside = (b, gx, gy) => gx >= b[0] && gx < b[0] + b[2] && gy >= b[1] && gy < b[1] + b[3];
-  const gx = a[0] + (x < 0 ? -2 : x > w - 1 ? w + 1 : x), gy = a[1] + (y < 0 ? -2 : y > h - 1 ? h + 1 : y);
-  const i = areas.findIndex((b) => b !== a && (inside(b, gx, gy) || inside(b, gx, a[1] + clampY(y)) || inside(b, a[0] + clampX(x), gy)));
+  const kx = a[2] / w, ky = a[3] / h; // from the picture to the places of the monitors
+  const gx = a[0] + (x < 0 ? -2 : x > w - 1 ? a[2] + 1 : x * kx), gy = a[1] + (y < 0 ? -2 : y > h - 1 ? a[3] + 1 : y * ky);
+  const i = areas.findIndex((b) => b !== a && (inside(b, gx, gy) || inside(b, gx, a[1] + clampY(y) * ky) || inside(b, a[0] + clampX(x) * kx, gy)));
   if (i < 0) return false;
   pushed = 0;
-  const b = areas[i], keep = (v, max) => Math.max(0, Math.min(max - 1, v));
-  look2(i, { x: keep(gx - b[0], b[2]), y: keep(gy - b[1], b[3]) });
+  const b = areas[i], p = inPicture(b), keep = (v, max) => Math.max(0, Math.min(max - 1, v));
+  look2(i, { x: keep((gx - b[0]) * p.w / b[2], p.w), y: keep((gy - b[1]) * p.h / b[3], p.h) });
   return true;
 }
 
@@ -160,6 +165,11 @@ async function picture(data) {
   }
   const images = await Promise.all(pieces.map((p) => p.image));
   const fresh = canvas.width !== w || canvas.height !== h || !started;
+  if (along) { // said again, now that the real size is known and the PC surely shows it
+    const was = size();
+    along = false;
+    point({ x: Math.min(w - 1, cursor.x * w / was.w), y: Math.min(h - 1, cursor.y * h / was.h) });
+  }
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   images.forEach((image, i) => { paint.drawImage(image, pieces[i].x, pieces[i].y); image.close(); });
   if (performance.now() > steering) cursor = { x: v.getInt16(5, true), y: v.getInt16(7, true) };

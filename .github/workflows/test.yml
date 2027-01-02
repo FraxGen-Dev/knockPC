@@ -25,11 +25,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y tmux python3-gi
+        run: sudo apt-get update && sudo apt-get install -y tmux python3-gi xvfb x11-xserver-utils
       - run: npm ci --ignore-scripts
       - run: npm test
       - if: runner.os == 'Linux'
-        run: python3 test/desktop.test.py
+        run: KNOCKPC_X11_TEST=1 xvfb-run -a -s "-screen 0 3200x1080x24" python3 test/desktop.test.py
 
   # What the README tells people to do, done on clean machines.
   install:

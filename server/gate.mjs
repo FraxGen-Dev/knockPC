@@ -13,7 +13,7 @@ import { createUsers, deviceName } from './users.mjs';
 import { createAdmin } from './admin.mjs';
 import { platform } from './platform/index.mjs';
 import { LANGS, createPrefs } from './prefs.mjs';
-import { isCommand, splitter } from './screen.mjs';
+import { isCommand, pace, splitter } from './screen.mjs';
 import { reply } from './told.mjs';
 import { buildError, buildResponse, openRdp, parseRequest } from './rdcleanpath.mjs';
 
@@ -284,6 +284,7 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
       if (ws.bufferedAmount > 4 << 20) child.stdout.pause();
     }));
     child.stdin.on('error', () => {});
+    const lines = pace((line) => { if (child.stdin.writable) child.stdin.write(`${line}\n`); });
     child.on('error', (e) => { log('helper.bad', { text: e.message }); ws.close(1011); });
     child.on('close', (code) => { if (code) log('helper.bad', { text: `${code} ${said.replace(/\s+/g, ' ').trim()}` }); ws.close(1011); });
     ws.on('message', (data, binary) => {
@@ -292,12 +293,13 @@ export async function createGate({ users = createUsers(), prefs = createPrefs(),
       if (/^i [0-9a-f]{12}$/.test(line)) return; // only the Windows program looks for itself
       if (!isCommand(line)) return ws.close(1008);
       if (line !== 'n') user.active = Date.now();
-      if (may(user).access !== 'control' && line !== 'n' && line !== 's' && line[0] !== 'z') return; // watching only
-      child.stdin.write(`${line}\n`);
+      if (may(user).access !== 'control' && line !== 'n' && !['s', 'z'].includes(line[0])) return; // watching only
+      lines.push(line);
     });
     ws.on('close', () => {
       clearInterval(idle);
       clearInterval(pulse);
+      lines.flush();
       child.stdin.end(); // the helper lets go of held keys, then exits
       setTimeout(() => child.kill(), 1000).unref();
     });
