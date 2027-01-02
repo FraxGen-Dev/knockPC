@@ -222,6 +222,7 @@ export function createShare({ say, post, paste, send64, press, note, withMouse }
   let ear = null;
   function sound(on) {
     if (on === !!ear) return;
+    if (on && !globalThis.AudioContext) return note(t('x.fail'));
     $('soundTile').setAttribute('aria-pressed', on);
     $('swap').classList.toggle('playing', on);
     if (!on) { const old = ear; ear = null; old.ws?.close(); old.ctx.close().catch(() => {}); return; }
