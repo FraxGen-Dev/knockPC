@@ -105,6 +105,7 @@ The first time, a moving hand shows you how. See it again under **More (···)*
 | Scroll | Slide up or down on the wheel in the middle |
 | See it bigger | Spread two fingers |
 | Type | Use the keyboard at the bottom. It has Ctrl, Alt, F1 and the rest. Under **More (···)** you can switch to your phone's own keyboard |
+| Reach the keys with one thumb | The keys pressed most are larger on the right, and Esc and Ctrl are there a second time |
 | Speak instead of typing | Press the **microphone**, speak, look it over, then press **Type it + Enter** |
 | Copy, paste, undo | Press **Shortcuts (the lightning bolt)**. You can add your own buttons there |
 | Send photos or files to the PC | Press **Share (the two arrows)**. They land in **Downloads > KnockPC**, ready to be pasted |

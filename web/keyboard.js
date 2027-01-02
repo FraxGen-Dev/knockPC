@@ -14,12 +14,12 @@ export function createKeyboard(root, say) {
   bubble.className = 'bubble';
   bubble.hidden = true;
   let pc = 'us', caps = false, on = false, kind = 'us', langKey = [57435, 57]; // Win+Space
-  function draw(layout, size) {
+  function draw(layout, size, thumb) {
     kind = layout;
     keys.clear();
     root.replaceChildren();
     root.dataset.size = size;
-    for (const [name, rows] of Object.entries(keyboard(layout, size))) {
+    for (const [name, rows] of Object.entries(keyboard(layout, size, thumb))) {
       const block = document.createElement('div');
       block.className = `block ${name}`;
       for (const line of rows) {
@@ -204,61 +204,90 @@ export function createKeyboard(root, say) {
 }
 
 const PAD = '\u200b', ROOM = 24; // unseen characters in front, so that Backspace in an empty field is noticed
+const GROWS = /(\p{Script=Hangul}|[·‥ㆍ])$/u, WAIT = 700; // a Hangul letter may still change; taking it back on the PC is slow and some programs stumble over it
+const ENDS = Array.from({ length: 30 }, (_, i) => String.fromCharCode(0x3131 + i)).filter((_, i) => ![7, 18, 24].includes(i)); // the consonants a syllable can end with
 const graphemes = (text) => (Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].length : [...text].length);
+/** The end consonant a Hangul syllable got, as a letter of its own; nothing when it is no such step. */
+function added(from, to) {
+  const a = from?.normalize('NFD') ?? '', b = to?.normalize('NFD') ?? '';
+  return a.length === 2 && b.length === 3 && b.startsWith(a) ? ENDS[b.charCodeAt(2) - 0x11a8] ?? '' : '';
+}
 /**
  * The phone's own keyboard, whichever it is. What stands in the field is kept the same on the PC: letters that change while
- * they are put together (Hangul, suggestions, dictation) are taken back there and written again.
+ * they are put together (suggestions, dictation) are taken back there and written again.
+ * While someone writes, the field is never emptied from here: an iPhone remembers its last Hangul letter and would put it in front of the next.
  */
 export function createTyping(field, { out, text, chord }) {
-  let sent = '', pads = ROOM, timer = 0, composing = false, busy = false;
+  let sent = '', mark = 0, pads = ROOM, timer = 0, tidying = 0, shrinking = false, composing = false, busy = false; // mark: how much of it was finished when something else happened on the PC
   const choosing = navigator.languages.some((l) => /^(ja|zh)/.test(l)); // there a word is chosen from a list before it counts
   const typed = () => field.value.replaceAll(PAD, '');
   const back = (n) => { for (; n > 0; n--) { out('kd 14'); out('ku 14'); } };
+  const later = (ms, shrink = false) => { clearTimeout(timer); shrinking = shrink; timer = setTimeout(() => push(typed()), ms); };
   function clear() {
     clearTimeout(timer);
+    clearTimeout(tidying);
+    shrinking = false;
     sent = '';
+    mark = 0;
     pads = ROOM;
     const here = document.activeElement === field;
     field.value = here ? PAD.repeat(ROOM) : ''; // empty it shows what it is for
     if (here) field.setSelectionRange(ROOM, ROOM);
   }
+  /** Old text goes once nobody is writing and the keyboard holds no letter. */
+  function tidy() {
+    clearTimeout(tidying);
+    if (sent && (mark || sent.includes('\n') || sent.length > 300) && !GROWS.test(sent)) tidying = setTimeout(() => { if (!composing && typed() === sent) clear(); }, 1500);
+  }
   function push(want) {
     clearTimeout(timer);
+    shrinking = false;
     const a = [...sent], b = [...want];
     let same = 0;
     while (same < a.length && a[same] === b[same]) same++;
-    back(graphemes(a.slice(same).join('')));
+    const more = same === mark - 1 ? added(a[same], b[same]) : '';
+    if (more) { // a letter finished before a click grew on: only what is new belongs here
+      if (b.length === mark) return;
+      same = mark;
+    } else back(graphemes(a.slice(same).join('')));
     sent = want;
-    const lines = b.slice(same).join('').split('\n');
-    lines.forEach((part, i) => { if (i) { out('kd 28'); out('ku 28'); } if (part) text(part); });
-    if (lines.length > 1) clear();
+    mark = Math.min(mark, b.length);
+    (more + b.slice(same).join('')).split('\n').forEach((part, i) => { if (i) { out('kd 28'); out('ku 28'); } if (part) text(part); });
+    tidy();
   }
   function changed() {
-    clearTimeout(timer);
+    clearTimeout(tidying);
     const now = typed(), left = field.value.length - now.length;
     if (!now && !sent && left < pads) { // Backspace with nothing of ours to delete; a long one may take many unseen ones at once
       back(1);
       pads = left;
+      clearTimeout(timer);
       if (pads < 4) clear(); else timer = setTimeout(clear, 800);
       return;
     }
     pads = left;
     const more = now.startsWith(sent) ? now.slice(sent.length) : '';
-    if ([...more].length === 1) { busy = true; const taken = chord(more); busy = false; if (taken) return clear(); }
-    if (now.includes('\n')) return push(now);
-    if (composing) { if (!choosing) timer = setTimeout(() => push(typed()), 250); return; }
+    if ([...more].length === 1) { busy = true; const taken = chord(more); busy = false; if (taken) { clearTimeout(timer); sent = now; mark = [...now].length; return tidy(); } }
+    if (now.includes('\n', sent.length)) return push(now);
+    if (composing) { if (!choosing) later(WAIT); return; }
+    if (now.length < sent.length && sent.startsWith(now)) { if (!shrinking) later(60, true); return; } // deleted, or only about to be written anew
     // The last Hangul letter may still grow: it waits a moment. What is before it goes at once.
-    const growing = /(\p{Script=Hangul}|[·‥ㆍ])$/u.test(now), ready = growing ? [...now].slice(0, -1).join('') : now;
-    if (ready.startsWith(sent)) push(ready);
-    if (ready !== now || sent !== now) timer = setTimeout(() => push(typed()), growing ? 250 : 40);
+    const growing = GROWS.test(now), ready = growing ? [...now].slice(0, -1).join('') : now;
+    if (ready.length > sent.length && ready.startsWith(sent)) push(ready);
+    if (sent !== now) later(growing ? WAIT : 40);
   }
   field.addEventListener('input', changed);
   field.addEventListener('compositionstart', () => { composing = true; });
   field.addEventListener('compositionend', () => { composing = false; changed(); });
   field.addEventListener('focus', () => { if (!typed()) clear(); });
   field.addEventListener('blur', () => { composing = false; settle(); clear(); });
-  /** Something else is about to happen on the PC: finish what was typed and start anew. */
-  function settle() { if (!busy && (typed() || sent)) { push(typed()); clear(); } }
+  /** Something else is about to happen on the PC: finish what was typed. */
+  function settle() {
+    if (busy || !(typed() || sent)) return;
+    push(typed());
+    mark = [...sent].length;
+    tidy();
+  }
   clear();
   return { settle };
 }

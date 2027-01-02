@@ -69,6 +69,31 @@ fn base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Keeps a Backspace and typed text apart. Some programs in a terminal read both in one go, obey the Backspace and lose the text.
+#[derive(Default)]
+pub struct Pace {
+    last: Option<(bool, std::time::Instant)>, // whether it was a Backspace, and when
+}
+impl Pace {
+    const APART: std::time::Duration = std::time::Duration::from_millis(45);
+    pub fn gap(&mut self, line: &str, now: std::time::Instant) -> std::time::Duration {
+        let back = match line {
+            "kd 14" => true,
+            _ if line.starts_with("t ") || line == "kd 28" => false,
+            _ => return std::time::Duration::ZERO,
+        };
+        let gap = self.last.filter(|l| l.0 != back).map_or(std::time::Duration::ZERO, |l| (l.1 + Self::APART).saturating_duration_since(now));
+        self.last = Some((back, now + gap));
+        gap
+    }
+    pub fn wait(&mut self, line: &str) {
+        let gap = self.gap(line, std::time::Instant::now());
+        if !gap.is_zero() {
+            std::thread::sleep(gap);
+        }
+    }
+}
+
 fn utf8_of(text: &str) -> Option<String> {
     base64(text).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
@@ -362,6 +387,14 @@ mod tests {
         assert_eq!(s.area.l, 0);
     }
 
+    #[test]
+    fn backspace_and_text_stay_apart() {
+        let (mut p, t) = (Pace::default(), std::time::Instant::now());
+        let ms = |p: &mut Pace, line: &str, at: u64| p.gap(line, t + std::time::Duration::from_millis(at)).as_millis();
+        assert_eq!((ms(&mut p, "t YQ==", 0), ms(&mut p, "t YQ==", 1), ms(&mut p, "kd 14", 2)), (0, 0, 44));
+        assert_eq!((ms(&mut p, "ku 14", 46), ms(&mut p, "kd 14", 46), ms(&mut p, "t YQ==", 47)), (0, 0, 44));
+        assert_eq!((ms(&mut p, "a 1 1", 92), ms(&mut p, "kd 14", 300), ms(&mut p, "kd 30", 301)), (0, 0, 0));
+    }
     #[test]
     fn text_paste_and_wheel() {
         // "a\nb" in two pieces, and an emoji typed as its two halves.

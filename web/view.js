@@ -204,7 +204,7 @@ keyboard.state({ hangul: false, switcher });
 const ownKeys = () => prefs.keys === 'phone' && !withMouse && !watching;
 let pcLangs = []; // languages the PC can type, once it has said so
 const myLayout = () => pickLayout(pcLangs, prefs.layout, prefs.lang ?? guess());
-const look = () => { document.body.classList.toggle('ownkeys', ownKeys()); keyboard.draw(myLayout(), ownKeys() ? 'phone' : prefs.size ?? 'full'); };
+const look = () => { document.body.classList.toggle('ownkeys', ownKeys()); keyboard.draw(myLayout(), ownKeys() ? 'phone' : prefs.size ?? 'full', !withMouse && Math.min(screen.width, screen.height) < 600); };
 look();
 typing = createTyping($('typed'), { out, text: (text) => { keyboard.spend(); send64('t', text, out); }, chord: (c) => keyboard.chord(c) });
 // Pressing the mouse, a key or the picture must not put the phone's keyboard away.

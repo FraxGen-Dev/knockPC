@@ -29,6 +29,13 @@ test('every word a page or the server asks for exists, and no page holds words o
   for (const [, k] of code.matchAll(/new Told\('([\w-]+)'/g)) if (k !== 'bad') has(`err.${k}`, 'server');
   for (const [, k] of code.matchAll(/\blog\('([\w.]+)'/g)) has(`ev.${k}`, 'log');
 });
+test('the keyboard for one thumb has every key in its old place, and more of them on the right', () => {
+  for (const layout of ['us', 'kr', 'jp', 'jpk', 'cn', 'ru']) for (const size of ['compact', 'tkl', '101', 'full']) {
+    const a = keyboard(layout, size).main, b = keyboard(layout, size, true).main, name = `${layout} ${size}`;
+    a.forEach((row, i) => { const left = b[i].map((x) => x.code); for (const key of row) { const at = left.indexOf(key.code); assert.ok(at >= 0, `${key.label} in order on ${name}`); left.splice(0, at + 1); } });
+    for (const row of b) { const all = row.reduce((n, x) => n + x.width, 0); for (const x of row) assert.ok(x.width / all > 1 / 17.5, `${x.label} wide enough on ${name}`); }
+  }
+});
 test('every keyboard can write its language and every sign', () => {
   const letters = { us: 26, kr: 26, jp: 26, jpk: 26, cn: 26, ru: 26 }, signs = '`~!@#$%^&*()-_=+[{]}\\|;:\'",<.>/?';
   for (const layout of Object.keys(letters)) for (const size of ['compact', 'tkl', '101', 'full']) {

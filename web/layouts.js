@@ -44,8 +44,30 @@ function plain(layout) {
     [k('Shift', 42, 1.7), ...line('ZXCVBNM', 44, low), sym(',', '<', 51, odd[',']), sym('.', '>', 52, odd['.']), sym('/', '?', 53), UP, k('Shift', 54, 1.3)],
   ];
 }
+/**
+ * On a phone one thumb does most of the work, usually the right one. Every key stays where it is; those on the left edge
+ * give room to the ones pressed most, and what only the left side had comes a second time within reach.
+ */
+function forThumb(rows, layout) {
+  const wide = { Tab: 1.1, Caps: 1.1, '半/全': 1, Win: 0.95, 無変換: 1.1, 変換: 1.1 };
+  return rows.map((row, r) => {
+    const keys = row.map((key, i) => {
+      const right = i > row.length / 2, { label } = key;
+      const width = label === '⌫' ? 2 : label === 'Enter' ? 2.5 : label === 'Shift' ? (right ? 1.8 : 1.35) : label === 'Ctrl' ? (right ? 1.3 : 1.15) : label === 'Alt' ? 1 : '↑←↓→'.includes(label) ? 1.15 : /^F\d/.test(label) ? 0.85
+        : wide[label] ?? (label === '`' ? 0.9 : key.width);
+      return { ...key, width };
+    });
+    if (r === 0 && keys[0].label === 'Esc' && keys[1].label === 'F1') keys.push({ ...keys[0], width: 1.7 });
+    if (layout === 'kr' && r === rows.length - 1) keys.splice(-3, 0, k('Ctrl', 0xe01d, 1.3));
+    return keys;
+  });
+}
 /** The blocks to draw: letters first, then everything else on a second page (beside it when there is room). */
-export function keyboard(layout, size) {
+export function keyboard(layout, size, thumb = false) {
+  const whole = blocks(layout, size);
+  return thumb && size !== 'phone' ? { ...whole, main: forThumb(whole.main, layout) } : whole;
+}
+function blocks(layout, size) {
   if (size === 'phone') return { // beside the phone's own keyboard: only what that one lacks
     main: [[k('Esc', 1), k('Tab', 15), k('Ctrl', 29), k('Alt', 56), k('Shift', 42, 1.15), k('Win', 0xe05b), LEFT, UP, DOWN, RIGHT]],
     more: [F, [k('PrtSc', 'v44'), k('Ins', 0xe052), k('Del', 0xe053), k('Home', 0xe047), k('End', 0xe04f), k('PgUp', 0xe049), k('PgDn', 0xe051), k('Menu', 0xe05d)]],

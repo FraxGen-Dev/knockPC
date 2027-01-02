@@ -314,3 +314,5 @@ summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 @media (orientation: landscape) and (max-height: 500px) { #talk .sheet { width: min(680px, 100%); } #talkText { height: 76px; margin: 6px 0; } #talkGo { min-height: 44px; } #talk .row button { min-height: 44px; } }
 /* before it is known which of the two comes, the page has the waiting room's colour; loaded again inside, the screen's */
 @media (prefers-color-scheme: light) { body.desk:has(#app[hidden]):not(:has(#go:target)) { background: #f4f5f6; } }
+/* a phone held upright: taller keys where the thumb is */
+@media (orientation: portrait) and (max-width: 599px) { body:not(.ownkeys) #kbd:not([data-size=compact]) .main .krow:not(:first-child) { height: 46px; } body:not(.ownkeys) #kbd .main .krow:nth-last-child(-n+2).krow { height: 48px; } }

@@ -3,7 +3,7 @@ use crate::capture::{self, Blit};
 use crate::cells::{strips, Cells, Rect, View};
 use crate::clip;
 use crate::ffi::*;
-use crate::input::{Desk, State};
+use crate::input::{Desk, Pace, State};
 use crate::jpeg::Jpeg;
 use std::io::{BufRead, Write};
 use std::mem::ManuallyDrop;
@@ -165,6 +165,7 @@ fn quit(shared: &Shared, code: i32) -> ! {
 fn read_commands(shared: &Shared) {
     let mut input = std::io::stdin().lock();
     let mut raw = Vec::new();
+    let mut pace = Pace::default();
     loop {
         raw.clear();
         match input.read_until(b'\n', &mut raw) {
@@ -174,6 +175,7 @@ fn read_commands(shared: &Shared) {
         let text = String::from_utf8_lossy(&raw);
         let line = text.strip_suffix('\n').unwrap_or(&text);
         let line = line.strip_suffix('\r').unwrap_or(line);
+        pace.wait(line); // before the lock: the picture goes on meanwhile
         shared.state().run(&mut Windows, line);
         if line != "n" {
             shared.last_input.store(now() as u64, Ordering::Relaxed);
