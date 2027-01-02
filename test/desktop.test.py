@@ -367,7 +367,7 @@ class Conversions(unittest.TestCase):
             if os.path.exists(path):
                 with open(path, encoding='utf-8') as f:
                     text += f.read()
-        scans = {int(c, 16) for c in re.findall(r'\b0x[0-9a-f]+\b', text)}
+        scans = {int(c, 16) for c in re.findall(r'\b0x(?:e0)?[0-9a-f]{1,2}\b', text)}  # longer ones are letters
         self.assertGreater(len(scans), 20)
         for c in scans | set(range(1, 0x54)) | {87, 88}:
             self.assertIsNotNone(desktop.evdev(c), hex(c))
